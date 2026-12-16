@@ -250,7 +250,7 @@ export function WeatherForecastDock() {
           <div className="wx-hourly-head">
             <span className="wx-hourly-title">
               <Clock size={12} />
-              {selectedDay.dayLabel} {selectedDay.dateShort} 逐小时（{level === 'summit' ? '山顶' : '山脚'} · 左右滑动）
+              {selectedDay.dayLabel} {selectedDay.dateShort} 逐小时
             </span>
             <div className="wx-hourly-actions">
               <div className="wx-elev-switch">
