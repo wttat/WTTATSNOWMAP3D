@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
-import { CableCar, Moon, Search, X } from 'lucide-react';
+import { Moon, Search, X } from 'lucide-react';
 import { DIFFICULTY_META, getLiftMeta, slopeDegToHex } from '../engine/colors';
 import { useSkiMapStore } from '../store/useSkiMapStore';
+import { LiftTypeIcon } from './LiftTypeIcon';
 
 type SortKey = 'length' | 'maxSlope' | 'drop' | 'difficulty';
 
@@ -149,7 +150,7 @@ export function DirectoryDrawer() {
                     onClick={() => selectLift(lift.id)}
                   >
                     <span className="dir-lift-icon" style={{ backgroundColor: meta.badgeBg }}>
-                      <CableCar size={13} />
+                      <LiftTypeIcon type={lift.type} size={14} />
                     </span>
                     <div className="dir-main">
                       <div className="dir-name">{lift.nameZh}</div>

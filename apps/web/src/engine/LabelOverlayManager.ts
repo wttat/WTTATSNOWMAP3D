@@ -53,8 +53,10 @@ export class LabelOverlayManager {
       const midIdx = Math.floor(lift.cableUp.length / 2);
       const anchorArr = lift.cableUp[midIdx] ?? lift.topStation.pos;
       const shortName = lift.nameZh.replace(/（.*）/, '');
-      const el = this.createPill(shortName, undefined, getLiftMeta(lift.type).badgeBg, 'lift', () =>
-        this.onSelectLift(lift.id)
+      const liftMeta = getLiftMeta(lift.type);
+      const el = this.createPill(shortName, liftMeta.short, liftMeta.badgeBg, 'lift', () =>
+        this.onSelectLift(lift.id),
+        lift.type
       );
       frag.appendChild(el);
       this.items.push({
@@ -65,7 +67,7 @@ export class LabelOverlayManager {
         minLength: lift.metrics.length3dM,
         isMagicCarpet: lift.type === 'magic_carpet',
         el,
-        estWidth: Math.min(130, 34 + shortName.length * 10),
+        estWidth: Math.min(156, 56 + shortName.length * 10),
         visible: false,
       });
     }
@@ -241,11 +243,13 @@ export class LabelOverlayManager {
     subtext: string | undefined,
     badgeColor: string,
     kind: 'run' | 'lift',
-    onClick: () => void
+    onClick: () => void,
+    liftType?: string
   ): HTMLButtonElement {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `map-label ${kind}`;
+    const liftClass = liftType ? ` lift-${liftType.replace(/[^a-z0-9_-]/gi, '')}` : '';
+    btn.className = `map-label ${kind}${liftClass}`;
     btn.style.display = 'none';
 
     const dot = document.createElement('span');

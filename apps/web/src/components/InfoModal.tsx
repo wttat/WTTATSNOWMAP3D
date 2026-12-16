@@ -1,7 +1,17 @@
 import { useState } from 'react';
 import { Check, Download, Share, X } from 'lucide-react';
 import { cacheResortForOffline } from '../bridge/assetLoader';
+import { getLiftMeta } from '../engine/colors';
 import { useSkiMapStore } from '../store/useSkiMapStore';
+import type { LiftType } from '../types/resort';
+import { LiftTypeIcon } from './LiftTypeIcon';
+
+const LIFT_LEGEND: { type: LiftType; desc: string }[] = [
+  { type: 'gondola', desc: '红·封闭吊厢与双层站房' },
+  { type: 'chair_lift', desc: '青·开放吊椅与敞篷站台' },
+  { type: 'mixed_lift', desc: '橙·红厢/青椅交替混挂' },
+  { type: 'magic_carpet', desc: '紫·贴地传送魔毯' },
+];
 
 const SLOPE_LEGEND = [
   { label: '< 9° 缓坡', color: '#22c55e' },
@@ -43,6 +53,23 @@ export function InfoModal() {
           <button type="button" className="icon-close" onClick={() => setInfoOpen(false)} aria-label="关闭弹窗">
             <X size={18} />
           </button>
+        </div>
+
+        <div className="info-section">
+          <h4>索道类型与 3D 造型图例</h4>
+          <div className="legend-grid">
+            {LIFT_LEGEND.map((item) => {
+              const meta = getLiftMeta(item.type);
+              return (
+                <div key={item.type} className="legend-item">
+                  <span className="legend-lift-badge" style={{ backgroundColor: meta.badgeBg }}>
+                    <LiftTypeIcon type={item.type} size={13} />
+                  </span>
+                  <span>{item.desc}</span>
+                </div>
+              );
+            })}
+          </div>
         </div>
 
         <div className="info-section">

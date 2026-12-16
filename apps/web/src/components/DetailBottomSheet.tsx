@@ -1,6 +1,7 @@
-import { CableCar, Flame, Moon, Mountain, Ruler, Shield, TrendingDown, Users, X } from 'lucide-react';
+import { Flame, Moon, Mountain, Ruler, Shield, TrendingDown, Users, X } from 'lucide-react';
 import { DIFFICULTY_META, getLiftMeta, slopeDegToHex } from '../engine/colors';
 import { useSkiMapStore } from '../store/useSkiMapStore';
+import { LiftTypeIcon } from './LiftTypeIcon';
 import { ProfileChart } from './ProfileChart';
 
 export function DetailBottomSheet() {
@@ -123,15 +124,18 @@ export function DetailBottomSheet() {
                 {selectedRun.servedByLiftIds.map((lid) => {
                   const lift = resortData.lifts.find((l) => l.id === lid);
                   if (!lift) return null;
+                  const liftMeta = getLiftMeta(lift.type);
                   return (
                     <button
                       key={lid}
                       type="button"
                       className="related-chip lift"
+                      style={{ color: liftMeta.badgeBg, borderColor: `${liftMeta.hex}55` }}
                       onClick={() => selectLift(lid)}
                     >
-                      <CableCar size={12} />
+                      <LiftTypeIcon type={lift.type} size={12} />
                       {lift.nameZh.replace(/（.*）/, '')}
+                      <span className="chip-type-tag">{liftMeta.short}</span>
                     </button>
                   );
                 })}
@@ -150,7 +154,7 @@ export function DetailBottomSheet() {
                   className="diff-badge"
                   style={{ backgroundColor: getLiftMeta(selectedLift.type).badgeBg }}
                 >
-                  <CableCar size={11} /> {getLiftMeta(selectedLift.type).label}
+                  <LiftTypeIcon type={selectedLift.type} size={12} /> {getLiftMeta(selectedLift.type).label}
                 </span>
                 {selectedLift.occupancy && (
                   <span className="seg-badge">

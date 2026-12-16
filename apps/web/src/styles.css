@@ -133,8 +133,63 @@ body,
 }
 
 .map-label.lift {
-  background: rgba(24, 35, 58, 0.82);
-  border-color: rgba(251, 146, 60, 0.75);
+  background: rgba(15, 23, 42, 0.86);
+  border-color: rgba(245, 158, 11, 0.85);
+}
+
+.map-label.lift-gondola {
+  background: rgba(69, 10, 10, 0.86);
+  border-color: rgba(248, 113, 113, 0.92);
+}
+
+.map-label.lift-gondola .label-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 2.5px;
+}
+
+.map-label.lift-gondola .label-sub {
+  color: #fecaca;
+}
+
+.map-label.lift-chair_lift {
+  background: rgba(8, 47, 73, 0.86);
+  border-color: rgba(34, 211, 238, 0.92);
+}
+
+.map-label.lift-chair_lift .label-dot {
+  width: 11px;
+  height: 6px;
+  border-radius: 3px;
+}
+
+.map-label.lift-chair_lift .label-sub {
+  color: #a5f3fc;
+}
+
+.map-label.lift-mixed_lift {
+  background: rgba(69, 26, 3, 0.86);
+  border-color: rgba(251, 191, 36, 0.92);
+}
+
+.map-label.lift-mixed_lift .label-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  transform: rotate(45deg);
+}
+
+.map-label.lift-mixed_lift .label-sub {
+  color: #fde68a;
+}
+
+.map-label.lift-magic_carpet {
+  background: rgba(46, 16, 101, 0.86);
+  border-color: rgba(196, 181, 253, 0.88);
+}
+
+.map-label.lift-magic_carpet .label-sub {
+  color: #ddd6fe;
 }
 
 .map-label.is-selected {
@@ -789,9 +844,15 @@ body,
 }
 
 .related-chip.lift {
-  border-color: rgba(251, 146, 60, 0.55);
-  background: rgba(255, 247, 237, 0.85);
-  color: #c2410c;
+  border-color: rgba(148, 163, 184, 0.45);
+  background: rgba(255, 255, 255, 0.86);
+  color: #0f172a;
+}
+
+.chip-type-tag {
+  font-size: 10px;
+  font-weight: 700;
+  opacity: 0.78;
 }
 
 /* Directory Drawer & Info Modal (Concentrically Rounded Sheets) */
@@ -1022,6 +1083,17 @@ body,
   width: 14px;
   height: 14px;
   border-radius: 5px;
+  flex-shrink: 0;
+}
+
+.legend-lift-badge {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
 }
 

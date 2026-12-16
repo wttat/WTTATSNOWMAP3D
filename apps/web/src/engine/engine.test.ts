@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { matchesDifficultyFilter, slopeDegToHex, slopeDegToRgb255 } from './colors';
+import { getLiftMeta, matchesDifficultyFilter, slopeDegToHex, slopeDegToRgb255 } from './colors';
+import { LiftLayer } from './LiftLayer';
 import { pickFeatureAtScreenPoint } from './PickingService';
 import { latLonToLocalScene, latLonToUtm } from './projection';
-import type { ResortData, SkiRun } from '../types/resort';
+import type { ResortData, SkiLift, SkiRun } from '../types/resort';
 
 describe('UTM 50N projection', () => {
   it('maps Wanlong center WGS-84 coordinates into Zone 50N meters consistently', () => {
@@ -79,5 +80,76 @@ describe('wide-tolerance touch picking', () => {
 
     const miss = pickFeatureAtScreenPoint(20, 20, rect, camera, mockResort, 'all', 24);
     expect(miss).toBeNull();
+  });
+});
+
+describe('lift visual differentiation & distinct 3D models', () => {
+  const makeLift = (id: string, type: SkiLift['type']): SkiLift => ({
+    id,
+    nameZh: id,
+    nameEn: id,
+    type,
+    occupancy: 6,
+    hasBubble: false,
+    isHeated: false,
+    metrics: { length3dM: 1200, verticalRiseM: 320, minElevM: 1600, maxElevM: 1920, avgSlopeDeg: 15 },
+    servesRunIds: [],
+    bottomStation: { pos: [0, 0, 0], dir: [0, 1], elevM: 1600 },
+    topStation: { pos: [0, 320, 1000], dir: [0, 1], elevM: 1920 },
+    pylons: [{ pos: [0, 160, 500], heightM: 16, dir: [0, 1] }],
+    cableUp: [
+      [3, 10, 0],
+      [3, 176, 500],
+      [3, 330, 1000],
+    ],
+    cableDown: [
+      [-3, 10, 0],
+      [-3, 176, 500],
+      [-3, 330, 1000],
+    ],
+  });
+
+  it('assigns distinct high-contrast colors and short tags to each lift type', () => {
+    const gondola = getLiftMeta('gondola');
+    const chair = getLiftMeta('chair_lift');
+    const mixed = getLiftMeta('mixed_lift');
+    const carpet = getLiftMeta('magic_carpet');
+
+    expect(new Set([gondola.hex, chair.hex, mixed.hex, carpet.hex]).size).toBe(4);
+    expect(new Set([gondola.short, chair.short, mixed.short, carpet.short]).size).toBe(4);
+  });
+
+  it('builds distinct 3D carrier geometries for gondolas and chairlifts and splits mixed lifts', () => {
+    const layer = new LiftLayer();
+    layer.setLifts([makeLift('g1', 'gondola'), makeLift('c1', 'chair_lift')]);
+
+    const instanced = layer.group.children.filter(
+      (c): c is THREE.InstancedMesh => c instanceof THREE.InstancedMesh
+    );
+    // 2 pylon meshes + 2 gondola meshes (body + detail) + 2 chair meshes (seat + frame)
+    expect(instanced).toHaveLength(6);
+
+    const gondolaBody = instanced[2];
+    const chairSeat = instanced[4];
+    gondolaBody.geometry.computeBoundingBox();
+    chairSeat.geometry.computeBoundingBox();
+    const gSize = gondolaBody.geometry.boundingBox!.getSize(new THREE.Vector3());
+    const cSize = chairSeat.geometry.boundingBox!.getSize(new THREE.Vector3());
+
+    // Gondola cabin is elongated along cable (Z > X); chairlift bench is wider across cable (X > Z)
+    expect(gSize.z).toBeGreaterThan(gSize.x);
+    expect(cSize.x).toBeGreaterThan(cSize.z);
+
+    // Mixed lift populates both gondola and chairlift carrier groups
+    layer.setLifts([makeLift('m1', 'mixed_lift')]);
+    const mixedInstanced = layer.group.children.filter(
+      (c): c is THREE.InstancedMesh => c instanceof THREE.InstancedMesh
+    );
+    expect(mixedInstanced).toHaveLength(6);
+    expect(mixedInstanced[2].count).toBeGreaterThan(0);
+    expect(mixedInstanced[4].count).toBeGreaterThan(0);
+
+    layer.dispose();
+    expect(layer.group.children).toHaveLength(0);
   });
 });

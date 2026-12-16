@@ -11,15 +11,22 @@ export const DIFFICULTY_META: Record<
   expert: { label: '专家道', short: '专家', hex: '#7c3aed', borderHex: '#ede9fe', order: 4 },
 };
 
-export const LIFT_TYPE_META: Record<string, { label: string; hex: string; badgeBg: string }> = {
-  gondola: { label: '高速箱式缆车', hex: '#f97316', badgeBg: '#ea580c' },
-  mixed_lift: { label: '箱椅混合缆车', hex: '#f59e0b', badgeBg: '#d97706' },
-  chair_lift: { label: '高速吊椅缆车', hex: '#eab308', badgeBg: '#ca8a04' },
-  magic_carpet: { label: '魔毯', hex: '#06b6d4', badgeBg: '#0891b2' },
+export interface LiftTypeMeta {
+  label: string;
+  short: string;
+  hex: string;
+  badgeBg: string;
+}
+
+export const LIFT_TYPE_META: Record<string, LiftTypeMeta> = {
+  gondola: { label: '高速箱式缆车', short: '吊厢', hex: '#ef4444', badgeBg: '#dc2626' },
+  mixed_lift: { label: '箱椅混合缆车', short: '箱椅', hex: '#f59e0b', badgeBg: '#d97706' },
+  chair_lift: { label: '高速吊椅缆车', short: '吊椅', hex: '#06b6d4', badgeBg: '#0891b2' },
+  magic_carpet: { label: '魔毯', short: '魔毯', hex: '#8b5cf6', badgeBg: '#7c3aed' },
 };
 
-export function getLiftMeta(type: LiftType): { label: string; hex: string; badgeBg: string } {
-  return LIFT_TYPE_META[type] ?? { label: '索道', hex: '#f59e0b', badgeBg: '#d97706' };
+export function getLiftMeta(type: LiftType): LiftTypeMeta {
+  return LIFT_TYPE_META[type] ?? { label: '索道', short: '索道', hex: '#f59e0b', badgeBg: '#d97706' };
 }
 
 /**
