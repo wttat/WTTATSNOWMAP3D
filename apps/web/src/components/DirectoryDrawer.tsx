@@ -24,6 +24,7 @@ export function DirectoryDrawer() {
       if (!q) return true;
       const tags = [
         r.isPark ? '公园 地形公园 park' : '',
+        r.grooming === 'ungroomed' ? '不压雪 道内不压雪 野雪 ungroomed' : '',
         r.grooming === 'backcountry' ? '野雪 道外 backcountry' : '',
         r.grooming === 'mogul' ? '蘑菇 mogul' : '',
         r.grooming === 'classic' ? '压雪' : '',
@@ -151,6 +152,7 @@ export function DirectoryDrawer() {
                       <div className="dir-name">
                         {run.nameZh}
                         {run.isPark && <span className="dir-tag is-park">公园</span>}
+                        {run.grooming === 'ungroomed' && <span className="dir-tag is-ungroomed">不压雪</span>}
                         {run.grooming === 'backcountry' && <span className="dir-tag is-bc">野雪</span>}
                         {run.grooming === 'mogul' && <span className="dir-tag is-mogul">蘑菇</span>}
                         {run.isLit && <Moon size={12} className="lit-inline" />}

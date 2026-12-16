@@ -82,6 +82,9 @@ export function DetailBottomSheet() {
                   {selectedRun.difficultyCn}
                 </span>
                 {selectedRun.isPark && <span className="park-badge">地形公园</span>}
+                {selectedRun.grooming === 'ungroomed' && (
+                  <span className="groom-badge is-ungroomed">道内不压雪</span>
+                )}
                 {selectedRun.grooming === 'backcountry' && (
                   <span className="groom-badge is-bc">野雪·道外</span>
                 )}

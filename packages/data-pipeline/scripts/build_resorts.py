@@ -1123,7 +1123,7 @@ def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
             diff = "intermediate"
         is_lit = bool(ov.get("isLit") if "isLit" in ov else (props.get("lit") is True))
         raw_grooming = ov.get("grooming") if "grooming" in ov else props.get("grooming")
-        grooming = raw_grooming if raw_grooming in ("classic", "backcountry", "mogul") else None
+        grooming = raw_grooming if raw_grooming in ("classic", "ungroomed", "backcountry", "mogul") else None
         raw_uses = props.get("uses") or []
         is_park = bool(ov.get("isPark")) if "isPark" in ov else any(u in ("snow_park", "snowpark") for u in raw_uses)
         is_connection = ("connection" in raw_uses) and ("downhill" not in raw_uses) and not is_park
@@ -1170,7 +1170,7 @@ def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
         # Overall difficulty = hardest segment (safety-first ski convention)
         overall_diff = max((x["difficulty"] for x in items), key=lambda d: DIFF_RANK.get(d, 2))
         is_lit = any(x["isLit"] for x in items)
-        groom_prio = {"mogul": 3, "backcountry": 2, "classic": 1}
+        groom_prio = {"mogul": 4, "backcountry": 3, "ungroomed": 2, "classic": 1}
         groom_candidates = [x["grooming"] for x in items if x.get("grooming")]
         overall_grooming = max(groom_candidates, key=lambda g: groom_prio.get(g, 0)) if groom_candidates else None
         is_park = any(x["isPark"] for x in items)

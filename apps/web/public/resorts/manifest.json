@@ -16,11 +16,11 @@
       "liftCount": 9,
       "aerialLiftCount": 8,
       "nightSkiing": true,
-      "bundleBytes": 5715049,
+      "bundleBytes": 5715041,
       "files": {
         "resort.json": {
-          "bytes": 233675,
-          "sha256": "c175b51f6d265e59"
+          "bytes": 233667,
+          "sha256": "3247a0e7175ab6e4"
         },
         "terrain.glb": {
           "bytes": 1693980,

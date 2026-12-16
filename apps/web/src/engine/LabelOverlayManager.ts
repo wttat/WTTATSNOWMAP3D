@@ -157,7 +157,9 @@ export class LabelOverlayManager {
           ? '蘑菇 '
           : run.grooming === 'backcountry'
             ? '野雪 '
-            : '';
+            : run.grooming === 'ungroomed'
+              ? '不压雪 '
+              : '';
       const subtext = `${tagPrefix}${run.metrics.maxSlopeDeg}°`;
       const dotColor = run.isPark ? '#f97316' : meta.hex;
       const el = this.createPill(run.nameZh, subtext, dotColor, 'run', () => this.onSelectRun(run.id));

@@ -15,7 +15,7 @@ export type ResortId =
 
 export type DifficultyLevel = 'novice' | 'easy' | 'intermediate' | 'advanced' | 'expert';
 
-export type RunGrooming = 'classic' | 'backcountry' | 'mogul';
+export type RunGrooming = 'classic' | 'ungroomed' | 'backcountry' | 'mogul';
 
 export type LiftType = 'gondola' | 'chair_lift' | 'mixed_lift' | 'magic_carpet' | string;
 

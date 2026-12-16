@@ -80,8 +80,12 @@ export function InfoModal() {
               <span>实线·常规压雪道</span>
             </div>
             <div className="legend-item">
+              <span className="legend-line is-ungroomed" />
+              <span>长虚线·道内不压雪</span>
+            </div>
+            <div className="legend-item">
               <span className="legend-line is-dashed" />
-              <span>虚线·野雪/道外路线</span>
+              <span>短虚线·野雪/道外路线</span>
             </div>
             <div className="legend-item">
               <span className="legend-line is-mogul" />

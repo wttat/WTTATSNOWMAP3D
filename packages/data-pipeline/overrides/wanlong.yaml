@@ -31,13 +31,13 @@ runOverrides:  # 难度/名称/野雪/公园/夜场来源：万龙官方参数�
   "5 卧龙道, 5 Sleeping Dragon": { difficulty: "easy", isLit: true }
   "6 玉龙道, 6 Jade Dragon": { isLit: true }
   "7 金龙道, 7 Gold Dragon": { isLit: true }
-  "9 祥龙道, 9 Auspicious Dragon": { code: "9", nameZh: "翔龙道", nameEn: "Soaring Auspicious Dragon", difficulty: "advanced", grooming: "backcountry", isLit: true }
-  "10 飞龙道, 10 Flying Dragon": { difficulty: "advanced", grooming: "backcountry", isLit: true }
+  "9 祥龙道, 9 Auspicious Dragon": { code: "9", nameZh: "翔龙道", nameEn: "Soaring Auspicious Dragon", difficulty: "advanced", grooming: "ungroomed", isLit: true }
+  "10 飞龙道, 10 Flying Dragon": { difficulty: "advanced", grooming: "ungroomed", isLit: true }
   "11 小龙道, 11 Little Dragon": { isLit: true }
   "15 银龙道（上段）, 15 Silver Dragon (Upper)": { code: "15", nameZh: "银龙道", nameEn: "Silver Dragon", isLit: true }
-  "15 银龙道（大奔头）, 15 Silver Dragon (Big Forehead)": { code: "", nameZh: "大奔头", nameEn: "Big Forehead", difficulty: "advanced", grooming: "backcountry", isLit: true }
+  "15 银龙道（大奔头）, 15 Silver Dragon (Big Forehead)": { code: "", nameZh: "大奔头", nameEn: "Big Forehead", difficulty: "advanced", grooming: "ungroomed", isLit: true }
   "16 威龙道, 16 Power Dragon": { isLit: true }
   "18 娇龙道, 18 Delicate Dragon": { code: "18", nameZh: "娇龙道（潜龙公园）", isPark: true }
   "20 逸龙道, 20 Hidden Dragon": { difficulty: "advanced" }
-  "23 霜龙道, 23 Frost Dragon": { grooming: "backcountry" }
+  "23 霜龙道, 23 Frost Dragon": { grooming: "ungroomed" }
   "29 五彩龙道, 29 Five-colored Dragon": { difficulty: "intermediate" }

@@ -28,7 +28,7 @@ function srgbUnitToLinear(r: number, g: number, b: number): [number, number, num
   return [tmpLinearColor.r, tmpLinearColor.g, tmpLinearColor.b];
 }
 
-type RibbonPattern = 'solid' | 'dashed' | 'mogul';
+type RibbonPattern = 'solid' | 'ungroomed' | 'dashed' | 'mogul';
 
 /**
  * Build a 3-column terrain-conforming ribbon (Left — Center — Right) with semicircular
@@ -103,7 +103,11 @@ function buildRibbonGeometry(
 
     if (i < n - 1) {
       let drawQuad = true;
-      if (pattern === 'dashed') {
+      if (pattern === 'ungroomed') {
+        // In-bounds ungroomed powder piste (crisp long 34m dash, 11m gap)
+        const dMid = 0.5 * (p[5] + points[i + 1][5]);
+        drawQuad = (dMid % 45) < 34;
+      } else if (pattern === 'dashed') {
         // Off-piste / backcountry dashed ski route (24m dash, 18m gap)
         const dMid = 0.5 * (p[5] + points[i + 1][5]);
         drawQuad = (dMid % 42) < 24;
@@ -272,7 +276,9 @@ export class TrailLayer {
           ? 'mogul'
           : run.grooming === 'backcountry'
             ? 'dashed'
-            : 'solid';
+            : run.grooming === 'ungroomed'
+              ? 'ungroomed'
+              : 'solid';
 
       for (const seg of run.segments) {
         if (seg.points.length < 2) continue;

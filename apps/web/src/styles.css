@@ -2165,6 +2165,11 @@ body,
   font-weight: 700;
 }
 
+.groom-badge.is-ungroomed {
+  background: rgba(13, 148, 136, 0.16);
+  color: #0f766e;
+}
+
 .groom-badge.is-bc {
   background: rgba(99, 102, 241, 0.16);
   color: #4f46e5;
@@ -2178,6 +2183,11 @@ body,
 .groom-badge.is-classic {
   background: rgba(14, 165, 233, 0.14);
   color: #0284c7;
+}
+
+.app-shell[data-theme='night'] .groom-badge.is-ungroomed {
+  background: rgba(45, 212, 191, 0.22);
+  color: #99f6e4;
 }
 
 .app-shell[data-theme='night'] .groom-badge.is-bc {
@@ -2285,6 +2295,11 @@ body,
   color: #ea580c;
 }
 
+.dir-tag.is-ungroomed {
+  background: rgba(13, 148, 136, 0.16);
+  color: #0f766e;
+}
+
 .dir-tag.is-bc {
   background: rgba(99, 102, 241, 0.16);
   color: #4f46e5;
@@ -2305,6 +2320,11 @@ body,
   height: 0;
   border-top: 3px solid #2563eb;
   flex-shrink: 0;
+}
+
+.legend-line.is-ungroomed {
+  border-top-style: dashed;
+  border-top-color: #0d9488;
 }
 
 .legend-line.is-dashed {
