@@ -9,6 +9,14 @@ export class TerrainLayer {
   private winterTex: THREE.Texture | null = null;
   private slopeTex: THREE.Texture | null = null;
   private satelliteTex: THREE.Texture | null = null;
+  private heightGrid: {
+    size: number;
+    minX: number;
+    maxX: number;
+    minZ: number;
+    maxZ: number;
+    ys: Float32Array;
+  } | null = null;
   private loadToken = 0;
   private loader = new GLTFLoader();
   private texLoader = new THREE.TextureLoader();
@@ -77,11 +85,68 @@ export class TerrainLayer {
         m.receiveShadow = false;
         m.castShadow = false;
         this.mesh = m;
+        this.extractHeightGrid(m.geometry);
       }
     });
 
     this.group.add(gltf.scene);
     return true;
+  }
+
+  /**
+   * Extract the regular top-surface heightfield (193x193) directly from terrain.glb
+   * so trail ribbons can sample exact terrain surface Y at left/center/right edges in O(1).
+   */
+  private extractHeightGrid(geometry: THREE.BufferGeometry): void {
+    const pos = geometry.getAttribute('position');
+    if (!pos) {
+      this.heightGrid = null;
+      return;
+    }
+    const gridN = 193;
+    const expectedTopVerts = gridN * gridN;
+    if (pos.count < expectedTopVerts) {
+      this.heightGrid = null;
+      return;
+    }
+    const ys = new Float32Array(expectedTopVerts);
+    for (let i = 0; i < expectedTopVerts; i++) {
+      ys[i] = pos.getY(i);
+    }
+    this.heightGrid = {
+      size: gridN,
+      minX: pos.getX(0),
+      maxX: pos.getX(gridN - 1),
+      minZ: pos.getZ(0),
+      maxZ: pos.getZ((gridN - 1) * gridN),
+      ys,
+    };
+  }
+
+  public sampleHeightAt(x: number, z: number, fallbackY: number): number {
+    const g = this.heightGrid;
+    if (!g) return fallbackY;
+    const spanX = g.maxX - g.minX;
+    const spanZ = g.maxZ - g.minZ;
+    if (spanX <= 0 || spanZ <= 0) return fallbackY;
+
+    const u = Math.max(0, Math.min(g.size - 1.0001, ((x - g.minX) / spanX) * (g.size - 1)));
+    const v = Math.max(0, Math.min(g.size - 1.0001, ((z - g.minZ) / spanZ) * (g.size - 1)));
+    const i0 = Math.floor(u);
+    const j0 = Math.floor(v);
+    const i1 = Math.min(g.size - 1, i0 + 1);
+    const j1 = Math.min(g.size - 1, j0 + 1);
+    const fu = u - i0;
+    const fv = v - j0;
+
+    const row0 = j0 * g.size;
+    const row1 = j1 * g.size;
+    const h00 = g.ys[row0 + i0];
+    const h10 = g.ys[row0 + i1];
+    const h01 = g.ys[row1 + i0];
+    const h11 = g.ys[row1 + i1];
+
+    return (h00 * (1 - fu) + h10 * fu) * (1 - fv) + (h01 * (1 - fu) + h11 * fu) * fv;
   }
 
   public setMode(mode: TerrainLayerMode, nightMode: boolean): void {
@@ -119,6 +184,7 @@ export class TerrainLayer {
     this.winterTex = null;
     this.slopeTex = null;
     this.satelliteTex = null;
+    this.heightGrid = null;
   }
 
   public dispose(): void {

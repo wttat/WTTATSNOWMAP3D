@@ -209,7 +209,11 @@ export class SceneManager {
     this.currentFilter = 'all';
     this.gpsGroup.visible = false;
 
-    this.trailLayer.setRuns(resort.runs, options.trailColorMode);
+    this.trailLayer.setRuns(
+      resort.runs,
+      options.trailColorMode,
+      (x, z, fallbackY) => this.terrainLayer.sampleHeightAt(x, z, fallbackY)
+    );
     this.liftLayer.setLifts(resort.lifts);
     this.liftLayer.setAnimate(options.animateLifts);
     this.labelOverlay.setResort(resort);

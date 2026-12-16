@@ -19,19 +19,49 @@ interface RunRenderBundle {
   }[];
 }
 
+export type TerrainHeightSampler = (x: number, z: number, fallbackY: number) => number;
+
+const tmpLinearColor = new THREE.Color();
+
+function srgbUnitToLinear(r: number, g: number, b: number): [number, number, number] {
+  tmpLinearColor.setRGB(r, g, b, THREE.SRGBColorSpace);
+  return [tmpLinearColor.r, tmpLinearColor.g, tmpLinearColor.b];
+}
+
+/**
+ * Build a 3-column terrain-conforming ribbon (Left — Center — Right) with semicircular
+ * start/end caps so wide ski trails hug cross-slopes & ridges smoothly and merge cleanly
+ * at trail junctions without square cut notches or terrain clipping.
+ */
 function buildRibbonGeometry(
   points: RunPoint[],
   halfWidth: number,
   yOffset: number,
   colorMode: 'difficulty' | 'slope',
-  diffHex: string
+  diffHex: string,
+  sampleHeight?: TerrainHeightSampler
 ): { geometry: THREE.BufferGeometry; colors: Float32Array } {
   const n = points.length;
-  const positions = new Float32Array(n * 2 * 3);
-  const colors = new Float32Array(n * 2 * 3);
+  const capSegments = 6;
+  const posList: number[] = [];
+  const colList: number[] = [];
   const indices: number[] = [];
 
-  const diffRgb = hexToRgbUnit(diffHex);
+  const diffSrgb = hexToRgbUnit(diffHex);
+  const diffRgb = srgbUnitToLinear(diffSrgb[0], diffSrgb[1], diffSrgb[2]);
+  const sampleY = (x: number, z: number, fallbackY: number) =>
+    (sampleHeight ? sampleHeight(x, z, fallbackY) : fallbackY) + yOffset;
+
+  const pushVertex = (x: number, y: number, z: number, r: number, g: number, b: number): number => {
+    const idx = posList.length / 3;
+    posList.push(x, y, z);
+    colList.push(r, g, b);
+    return idx;
+  };
+
+  // Store tangents & colors per point for round end-caps
+  const tangents: [number, number][] = [];
+  const ptColors: [number, number, number][] = [];
 
   for (let i = 0; i < n; i++) {
     const p = points[i];
@@ -43,41 +73,87 @@ function buildRibbonGeometry(
     const len = Math.hypot(tx, tz) || 1;
     tx /= len;
     tz /= len;
+    tangents.push([tx, tz]);
 
-    // Perpendicular horizontal vector
     const nx = -tz;
     const nz = tx;
 
     const xL = p[0] + nx * halfWidth;
     const zL = p[2] + nz * halfWidth;
+    const xC = p[0];
+    const zC = p[2];
     const xR = p[0] - nx * halfWidth;
     const zR = p[2] - nz * halfWidth;
-    const y = p[1] + yOffset;
 
-    const vBase = i * 6;
-    positions[vBase] = xL;
-    positions[vBase + 1] = y;
-    positions[vBase + 2] = zL;
-    positions[vBase + 3] = xR;
-    positions[vBase + 4] = y;
-    positions[vBase + 5] = zR;
+    const yL = sampleY(xL, zL, p[1]);
+    const yC = sampleY(xC, zC, p[1]);
+    const yR = sampleY(xR, zR, p[1]);
 
-    const [r, g, b] = colorMode === 'slope' ? slopeDegToRgbUnit(p[4]) : diffRgb;
-    colors[vBase] = r;
-    colors[vBase + 1] = g;
-    colors[vBase + 2] = b;
-    colors[vBase + 3] = r;
-    colors[vBase + 4] = g;
-    colors[vBase + 5] = b;
+    const [r, g, b] =
+      colorMode === 'slope' ? srgbUnitToLinear(...slopeDegToRgbUnit(p[4])) : diffRgb;
+    ptColors.push([r, g, b]);
+
+    pushVertex(xL, yL, zL, r, g, b);
+    pushVertex(xC, yC, zC, r, g, b);
+    pushVertex(xR, yR, zR, r, g, b);
 
     if (i < n - 1) {
-      const a = i * 2;
-      const bIdx = a + 1;
-      const c = a + 2;
-      const d = a + 3;
-      indices.push(a, c, bIdx, bIdx, c, d);
+      const aL = i * 3;
+      const aC = aL + 1;
+      const aR = aL + 2;
+      const bL = aL + 3;
+      const bC = aL + 4;
+      const bR = aL + 5;
+      // Left half quad & right half quad (CCW from +Y)
+      indices.push(aL, bL, aC, aC, bL, bC);
+      indices.push(aC, bC, aR, aR, bC, bR);
     }
   }
+
+  // Add smooth terrain-conforming semicircular round caps at start (i=0) and end (i=n-1)
+  const addRoundCap = (ptIdx: number, isStart: boolean) => {
+    const p = points[ptIdx];
+    const [tx, tz] = tangents[ptIdx];
+    const [r, g, b] = ptColors[ptIdx];
+    const nx = -tz;
+    const nz = tx;
+    const dirSign = isStart ? -1 : 1;
+
+    const centerIdx = ptIdx * 3 + 1;
+    let prevRingIdx = isStart ? ptIdx * 3 : ptIdx * 3 + 2;
+
+    for (let s = 1; s <= capSegments; s++) {
+      const theta = (s / capSegments) * Math.PI;
+      // Sweep from +n around dirSign*t to -n (for start) or -n around +t to +n (for end)
+      const cosT = Math.cos(theta) * (isStart ? 1 : -1);
+      const sinT = Math.sin(theta) * dirSign;
+
+      let ringIdx: number;
+      if (s === capSegments) {
+        ringIdx = isStart ? ptIdx * 3 + 2 : ptIdx * 3;
+      } else {
+        const px = p[0] + (nx * cosT + tx * sinT) * halfWidth;
+        const pz = p[2] + (nz * cosT + tz * sinT) * halfWidth;
+        const py = sampleY(px, pz, p[1]);
+        ringIdx = pushVertex(px, py, pz, r, g, b);
+      }
+
+      if (isStart) {
+        indices.push(centerIdx, prevRingIdx, ringIdx);
+      } else {
+        indices.push(centerIdx, prevRingIdx, ringIdx);
+      }
+      prevRingIdx = ringIdx;
+    }
+  };
+
+  if (n >= 2) {
+    addRoundCap(0, true);
+    addRoundCap(n - 1, false);
+  }
+
+  const positions = new Float32Array(posList);
+  const colors = new Float32Array(colList);
 
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
@@ -133,11 +209,23 @@ export class TrailLayer {
     this.group.add(this.cursorGroup);
   }
 
-  public setRuns(runs: SkiRun[], colorMode: TrailColorMode): void {
+  public setRuns(
+    runs: SkiRun[],
+    colorMode: TrailColorMode,
+    sampleHeight?: TerrainHeightSampler
+  ): void {
     this.clearRuns();
     this.currentColorMode = colorMode;
 
-    for (const run of runs) {
+    // Sort deterministically by difficulty (harder runs layered cleanly above easier connectors)
+    // and assign small per-run vertical offsets so crossing/overlapping runs never Z-fight.
+    const sortedRuns = [...runs].sort((a, b) => {
+      const oa = DIFFICULTY_META[a.difficulty]?.order ?? 2;
+      const ob = DIFFICULTY_META[b.difficulty]?.order ?? 2;
+      return oa !== ob ? oa - ob : a.id.localeCompare(b.id);
+    });
+
+    sortedRuns.forEach((run, layerIdx) => {
       const runGroup = new THREE.Group();
       runGroup.name = `run_${run.id}`;
 
@@ -147,18 +235,31 @@ export class TrailLayer {
       const mainHalfWidth = run.metrics.avgWidthM
         ? Math.max(4.5, Math.min(11.5, run.metrics.avgWidthM * 0.16))
         : 6.0;
-      const borderHalfWidth = mainHalfWidth + 3.2;
+      const borderHalfWidth = mainHalfWidth + 3.0;
+
+      // Distinct vertical lanes: all white under-borders sit cleanly beneath all colored ribbons,
+      // and each colored ribbon sits in its own 0.14m vertical lane so overlaps never Z-fight.
+      const borderYOffset = 2.4 + layerIdx * 0.03;
+      const mainYOffset = 5.0 + layerIdx * 0.14;
 
       for (const seg of run.segments) {
         if (seg.points.length < 2) continue;
         const diffMeta = DIFFICULTY_META[seg.difficulty] ?? DIFFICULTY_META.intermediate;
 
         // Crisp white under-border ribbon for dark/black trails & visual separation against snow/slope map
-        const borderBuilt = buildRibbonGeometry(seg.points, borderHalfWidth, 3.0, 'difficulty', '#ffffff');
+        const borderBuilt = buildRibbonGeometry(
+          seg.points,
+          borderHalfWidth,
+          borderYOffset,
+          'difficulty',
+          '#ffffff',
+          sampleHeight
+        );
         const borderMat = new THREE.MeshBasicMaterial({
           color: 0xffffff,
           transparent: true,
-          opacity: 0.72,
+          opacity: 0.82,
+          toneMapped: false,
           side: THREE.DoubleSide,
           polygonOffset: true,
           polygonOffsetFactor: -1,
@@ -171,8 +272,22 @@ export class TrailLayer {
         borderMeshes.push({ mesh: borderMesh, geometry: borderBuilt.geometry, material: borderMat });
 
         // Main colored ribbon
-        const diffBuilt = buildRibbonGeometry(seg.points, mainHalfWidth, 4.2, 'difficulty', diffMeta.hex);
-        const slopeBuilt = buildRibbonGeometry(seg.points, mainHalfWidth, 4.2, 'slope', diffMeta.hex);
+        const diffBuilt = buildRibbonGeometry(
+          seg.points,
+          mainHalfWidth,
+          mainYOffset,
+          'difficulty',
+          diffMeta.hex,
+          sampleHeight
+        );
+        const slopeBuilt = buildRibbonGeometry(
+          seg.points,
+          mainHalfWidth,
+          mainYOffset,
+          'slope',
+          diffMeta.hex,
+          sampleHeight
+        );
         slopeBuilt.geometry.dispose(); // only needed slope color buffer
 
         if (colorMode === 'slope') {
@@ -183,6 +298,7 @@ export class TrailLayer {
           vertexColors: true,
           transparent: false,
           opacity: 1.0,
+          toneMapped: false,
           side: THREE.DoubleSide,
           polygonOffset: true,
           polygonOffsetFactor: -2,
@@ -203,7 +319,7 @@ export class TrailLayer {
 
       this.group.add(runGroup);
       this.bundles.set(run.id, { run, group: runGroup, ribbons, borderMeshes });
-    }
+    });
   }
 
   public setColorMode(mode: TrailColorMode): void {

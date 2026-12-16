@@ -226,6 +226,11 @@ describe('TrailLayer opaque default rendering', () => {
     expect((r1Main.material as THREE.MeshBasicMaterial).transparent).toBe(false);
     expect((r2Main.material as THREE.MeshBasicMaterial).transparent).toBe(false);
 
+    // Distinct vertical lanes prevent coplanar Z-fighting at trail intersections
+    const y1 = r1Main.geometry.getAttribute('position').getY(1);
+    const y2 = r2Main.geometry.getAttribute('position').getY(1);
+    expect(Math.abs(y1 - y2)).toBeGreaterThan(0.05);
+
     // Selecting r1 keeps r1 opaque while switching dimmed r2 to transparent
     trails.applyVisualState({
       filter: 'all',
