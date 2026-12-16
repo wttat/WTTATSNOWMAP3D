@@ -1,3 +1,5 @@
+# 非 OSM 官方覆写来源与核查日期：
+# - D13 官方中文名「亲子道」（原 OSM 旧名 D13闪电道）：北大湖官方公众号 2026-12-16 每日开放公告（经 ridgetide.cn/maps/beidahu 核查，2026-12-16）
 id: beidahu
 nameZh: 北大湖滑雪度假区
 nameEn: Beidahu Ski Resort
@@ -14,4 +16,5 @@ unnamedLiftLabels:
   gondola: "高速箱式缆车"
   chair_lift: "高速吊椅"
   magic_carpet: "教学区魔毯"
-runOverrides: {}
+runOverrides:
+  "D13闪电道": { code: "D13", nameZh: "亲子道", nameEn: "D13 Family Trail" }

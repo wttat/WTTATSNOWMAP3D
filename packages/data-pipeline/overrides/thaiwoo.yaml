@@ -1,5 +1,7 @@
 # 非 OSM 官方覆写来源与核查日期：
-# - 索道中英文展示名、座位数及 7/8A 支道中文展示名：太舞滑雪小镇官方雪道图与索道介绍（核查日期 2026-12-16）
+# 1. 索道中英文展示名与座位数：太舞滑雪小镇官方雪道图与索道介绍（核查日期 2026-12-16）
+# 2. 7 号道「曳步」与 8A 支道命名校准：太舞官方公众号 2026-12-14 每日开放公告（经 ridgetide.cn/maps/taiwu 核查，2026-12-16）
+# 3. nightSkiing 暂设为 false：公开资料尚未列明具体夜场开放道号，待核实后再点亮对应雪道避免全暗夜场
 id: thaiwoo
 nameZh: 太舞滑雪小镇
 nameEn: Thaiwoo Ski Resort
@@ -7,7 +9,7 @@ tagline: 崇礼主峰玉石梁 · 510m大落差 · 舞步命名雪道
 region: 河北张家口 · 崇礼
 verticalExaggeration: 1.22
 paddingM: 900
-nightSkiing: true
+nightSkiing: false
 cameraAzimuthDeg: 35
 cameraElevationDeg: 34
 liftNameOverrides:
@@ -18,5 +20,5 @@ liftNameOverrides:
 unnamedLiftLabels:
   magic_carpet: "小镇初级魔毯"
 runOverrides:
-  "7": { nameZh: "7号连接道", nameEn: "Run 7", difficulty: "intermediate" }
-  "8A": { nameZh: "8A 曳步支道", nameEn: "8A Shuffle Link", difficulty: "easy" }
+  "7": { code: "7", nameZh: "曳步", nameEn: "7 Shuffle", difficulty: "intermediate" }
+  "8A": { code: "8A", nameZh: "支道", nameEn: "8A Link", difficulty: "easy" }

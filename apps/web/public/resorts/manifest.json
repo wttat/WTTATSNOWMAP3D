@@ -53,11 +53,11 @@
       "liftCount": 7,
       "aerialLiftCount": 6,
       "nightSkiing": true,
-      "bundleBytes": 5461963,
+      "bundleBytes": 5461961,
       "files": {
         "resort.json": {
-          "bytes": 203373,
-          "sha256": "8526d7277b259996"
+          "bytes": 203371,
+          "sha256": "9e6a534432a1c7e8"
         },
         "terrain.glb": {
           "bytes": 1693976,
@@ -89,12 +89,12 @@
       "totalRunLengthKm": 18.6,
       "liftCount": 10,
       "aerialLiftCount": 4,
-      "nightSkiing": true,
-      "bundleBytes": 4587132,
+      "nightSkiing": false,
+      "bundleBytes": 4587118,
       "files": {
         "resort.json": {
-          "bytes": 137408,
-          "sha256": "abf8becbd6e2d3e2"
+          "bytes": 137394,
+          "sha256": "79062b3a623edad9"
         },
         "terrain.glb": {
           "bytes": 1693980,
@@ -238,11 +238,11 @@
       "liftCount": 20,
       "aerialLiftCount": 16,
       "nightSkiing": true,
-      "bundleBytes": 6004899,
+      "bundleBytes": 6004915,
       "files": {
         "resort.json": {
-          "bytes": 435649,
-          "sha256": "5d06de7e0deeb4fc"
+          "bytes": 435665,
+          "sha256": "f278e2928abd0cf9"
         },
         "terrain.glb": {
           "bytes": 2843304,
@@ -423,11 +423,11 @@
       "liftCount": 15,
       "aerialLiftCount": 9,
       "nightSkiing": true,
-      "bundleBytes": 4964305,
+      "bundleBytes": 4964318,
       "files": {
         "resort.json": {
-          "bytes": 191197,
-          "sha256": "a264481a8579457a"
+          "bytes": 191210,
+          "sha256": "b17b6e6651da55cd"
         },
         "terrain.glb": {
           "bytes": 1693980,
@@ -459,12 +459,12 @@
       "totalRunLengthKm": 17.2,
       "liftCount": 8,
       "aerialLiftCount": 6,
-      "nightSkiing": true,
-      "bundleBytes": 5655243,
+      "nightSkiing": false,
+      "bundleBytes": 5655244,
       "files": {
         "resort.json": {
-          "bytes": 120249,
-          "sha256": "d7a5f7ac8c94bda6"
+          "bytes": 120250,
+          "sha256": "5650d95b05361503"
         },
         "terrain.glb": {
           "bytes": 2843308,

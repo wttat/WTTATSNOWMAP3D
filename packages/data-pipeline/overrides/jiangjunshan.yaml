@@ -1,3 +1,6 @@
+# 非 OSM 官方覆写来源与核查日期：
+# 1. 夜场灯光雪道（金光大道 / 悠世金光道，夜场 20:00-23:00）：阿勒泰市人民政府官网 2026-12-02 通报（alt.gov.cn/zwxx/001005/20261202/682d9f64-f189-4956-8148-ed447cf73cc6.html）
+# 2. 心流PARK 地形公园属性：按雪场官方公园命名校准（核查日期 2026-12-16）
 id: jiangjunshan
 nameZh: 将军山国际滑雪度假区
 nameEn: Jiangjunshan Ski Resort
@@ -15,4 +18,6 @@ unnamedLiftLabels:
   chair_lift: "高速吊椅"
   mixed_lift: "高速箱椅混合索"
   magic_carpet: "教学区魔毯"
-runOverrides: {}
+runOverrides:
+  "金光大道": { isLit: true }
+  "心流PARK": { isPark: true }

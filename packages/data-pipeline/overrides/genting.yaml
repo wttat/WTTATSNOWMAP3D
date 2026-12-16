@@ -1,6 +1,7 @@
 # 非 OSM 官方覆写来源与核查日期：
 # 1. 官方雪道平均宽度（26 条）：云顶滑雪公园 2026-2027 雪季官方雪道参数表（chonglihuaxue.cn/info.asp?id=239，发布日期 2026-09-11）
 # 2. 索道中英文展示名、座位数、防风罩与加热标识：云顶滑雪公园官方索道介绍（核查日期 2026-12-16）
+# 3. 夜场开放灯光雪道（22E 风铃草 / 1B 玉竹 / 8D 太浩岩壁）：云顶官方公众号 2026-12-15 每日开放公告（经 ridgetide.cn/maps/yunding 核查，2026-12-16）
 id: genting
 nameZh: 云顶滑雪公园
 nameEn: Genting Resort Secret Garden
@@ -57,3 +58,6 @@ unnamedLiftLabels:
   magic_carpet: "教学区魔毯"
 runOverrides:
   "翠菊花（云顶-万龙连接道）, King's Pleasure (Yunding – Wanlong Link Trail)": { widthM: 15 }
+  "22E 风铃草, 22E Canterbury Bells": { isLit: true }
+  "1B 玉竹, 1B Bamboo Strait": { isLit: true }
+  "8D 太浩岩壁, 8D Palisades Tahoe": { isLit: true }

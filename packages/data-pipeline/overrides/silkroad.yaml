@@ -1,3 +1,6 @@
+# 非 OSM 官方覆写来源与核查日期：
+# - nightSkiing 暂设为 false：乌鲁木齐县政府网 2026-12-14 通报（wlmqx.gov.cn）提及西区 1/2/5 号道开放，
+#   但当前 OSM 尚未对这些西区夜场雪道独立命名，避免展示全暗空夜场（核查日期 2026-12-16）
 id: silkroad
 nameZh: 丝绸之路山地度假区
 nameEn: Silk Road Mountain Resort
@@ -6,7 +9,7 @@ region: 新疆 · 乌鲁木齐南山
 utmZone: 45
 verticalExaggeration: 1.18
 paddingM: 950
-nightSkiing: true
+nightSkiing: false
 cameraAzimuthDeg: 20
 cameraElevationDeg: 34
 liftNameOverrides: {}
