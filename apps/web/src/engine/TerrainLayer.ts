@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { fetchBufferWithProgress } from '../bridge/assetLoader';
 import type { TerrainLayerMode } from '../types/resort';
 
 export class TerrainLayer {
@@ -25,20 +26,66 @@ export class TerrainLayer {
     this.group.name = 'TerrainLayer';
   }
 
+  private async loadTextureWithProgress(
+    url: string,
+    expectedBytes: number,
+    onBytes?: (loaded: number, total: number) => void
+  ): Promise<THREE.Texture> {
+    if (!onBytes) {
+      return this.texLoader.loadAsync(url);
+    }
+    const buf = await fetchBufferWithProgress(url, expectedBytes, onBytes);
+    const blob = new Blob([buf], { type: 'image/webp' });
+    const objUrl = URL.createObjectURL(blob);
+    try {
+      return await this.texLoader.loadAsync(objUrl);
+    } finally {
+      URL.revokeObjectURL(objUrl);
+    }
+  }
+
   public async load(
     glbUrl: string,
     albedoUrl: string,
     slopeUrl: string,
     satelliteUrl: string | null,
-    maxAnisotropy: number
+    maxAnisotropy: number,
+    expectedSizes?: Record<string, number>,
+    onFileProgress?: (fileKey: string, loaded: number, total: number) => void
   ): Promise<boolean> {
     const token = ++this.loadToken;
 
+    const loadGlb = async () => {
+      if (!onFileProgress) {
+        return this.loader.loadAsync(glbUrl);
+      }
+      const buf = await fetchBufferWithProgress(
+        glbUrl,
+        expectedSizes?.['terrain.glb'] ?? 2_150_000,
+        (l, t) => onFileProgress('terrain.glb', l, t)
+      );
+      return this.loader.parseAsync(buf, '');
+    };
+
     const [gltf, winterTex, slopeTex, satTex] = await Promise.all([
-      this.loader.loadAsync(glbUrl),
-      this.texLoader.loadAsync(albedoUrl),
-      this.texLoader.loadAsync(slopeUrl),
-      satelliteUrl ? this.texLoader.loadAsync(satelliteUrl).catch(() => null) : Promise.resolve(null),
+      loadGlb(),
+      this.loadTextureWithProgress(
+        albedoUrl,
+        expectedSizes?.['albedo.webp'] ?? 60_000,
+        onFileProgress ? (l, t) => onFileProgress('albedo.webp', l, t) : undefined
+      ),
+      this.loadTextureWithProgress(
+        slopeUrl,
+        expectedSizes?.['slope.webp'] ?? 230_000,
+        onFileProgress ? (l, t) => onFileProgress('slope.webp', l, t) : undefined
+      ),
+      satelliteUrl
+        ? this.loadTextureWithProgress(
+            satelliteUrl,
+            expectedSizes?.['satellite.webp'] ?? 600_000,
+            onFileProgress ? (l, t) => onFileProgress('satellite.webp', l, t) : undefined
+          ).catch(() => null)
+        : Promise.resolve(null),
     ]);
 
     // Guard against rapid resort switching race: discard superseded assets without mutating active scene

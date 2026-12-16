@@ -208,7 +208,10 @@ export class SceneManager {
       terrainLayerMode: TerrainLayerMode;
       nightMode: boolean;
       animateLifts: boolean;
-    }
+    },
+    expectedSizes?: Record<string, number>,
+    onFileProgress?: (fileKey: string, loaded: number, total: number) => void,
+    onBuildStage?: (stage: string) => void
   ): Promise<boolean> {
     const token = ++this.loadToken;
 
@@ -217,9 +220,13 @@ export class SceneManager {
       urls.albedo,
       urls.slope,
       urls.satellite,
-      this.renderer.capabilities.getMaxAnisotropy()
+      this.renderer.capabilities.getMaxAnisotropy(),
+      expectedSizes,
+      onFileProgress
     );
     if (this.disposed || !applied || token !== this.loadToken) return false;
+
+    onBuildStage?.('构建 3D 雪道与缆车模型…');
 
     this.resort = resort;
     this.selectedRunId = null;

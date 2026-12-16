@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import {
+  createByteProgressTracker,
   fetchResortData,
   getResortAssetUrls,
   isResortCachedOffline,
@@ -29,6 +30,7 @@ export function SkiMapCanvas() {
   const cameraPresetNonce = useSkiMapStore((s) => s.cameraPresetNonce);
   const gps = useSkiMapStore((s) => s.gps);
 
+  const setLoadProgress = useSkiMapStore((s) => s.setLoadProgress);
   const setResortLoaded = useSkiMapStore((s) => s.setResortLoaded);
   const setResortError = useSkiMapStore((s) => s.setResortError);
   const markResortCached = useSkiMapStore((s) => s.markResortCached);
@@ -65,16 +67,56 @@ export function SkiMapCanvas() {
 
     (async () => {
       try {
-        const data = await fetchResortData(currentResortId);
-        if (cancelled) return;
-        const urls = getResortAssetUrls(currentResortId);
         const state = useSkiMapStore.getState();
-        const applied = await mgr.loadResort(data, urls, {
-          trailColorMode: state.trailColorMode,
-          terrainLayerMode: state.terrainLayerMode,
-          nightMode: state.nightMode,
-          animateLifts: state.animateLifts,
+        const mEntry = state.manifest?.resorts.find((r) => r.id === currentResortId);
+        const expectedSizes: Record<string, number> = {
+          'resort.json': mEntry?.files?.['resort.json']?.bytes ?? 220_000,
+          'terrain.glb': mEntry?.files?.['terrain.glb']?.bytes ?? 2_150_000,
+          'albedo.webp': mEntry?.files?.['albedo.webp']?.bytes ?? 60_000,
+          'slope.webp': mEntry?.files?.['slope.webp']?.bytes ?? 230_000,
+          'satellite.webp': mEntry?.files?.['satellite.webp']?.bytes ?? 600_000,
+        };
+
+        const tracker = createByteProgressTracker(expectedSizes, (percent, loadedBytes, totalBytes, stage) => {
+          if (!cancelled) {
+            setLoadProgress({ percent, loadedBytes, totalBytes, stage });
+          }
         });
+
+        tracker.setStage('拉取雪道与缆车数据…');
+        const data = await fetchResortData(
+          currentResortId,
+          expectedSizes['resort.json'],
+          (loaded, total) => tracker.update('resort.json', loaded, total)
+        );
+        if (cancelled) return;
+
+        tracker.setStage('加载 3D 山体网格与贴图…');
+        const urls = getResortAssetUrls(currentResortId);
+        const latestState = useSkiMapStore.getState();
+        const applied = await mgr.loadResort(
+          data,
+          urls,
+          {
+            trailColorMode: latestState.trailColorMode,
+            terrainLayerMode: latestState.terrainLayerMode,
+            nightMode: latestState.nightMode,
+            animateLifts: latestState.animateLifts,
+          },
+          expectedSizes,
+          (fileKey, loaded, total) => tracker.update(fileKey, loaded, total),
+          (stage) => {
+            tracker.finishDownloads();
+            if (!cancelled) {
+              setLoadProgress({
+                percent: 97,
+                stage,
+                loadedBytes: Object.values(expectedSizes).reduce((a, b) => a + b, 0),
+                totalBytes: Object.values(expectedSizes).reduce((a, b) => a + b, 0),
+              });
+            }
+          }
+        );
         if (cancelled || !applied) return;
         setResortLoaded(data);
         const cached = await isResortCachedOffline(currentResortId);
@@ -89,7 +131,7 @@ export function SkiMapCanvas() {
     return () => {
       cancelled = true;
     };
-  }, [currentResortId, reloadNonce, setResortLoaded, setResortError, markResortCached]);
+  }, [currentResortId, reloadNonce, setLoadProgress, setResortLoaded, setResortError, markResortCached]);
 
   // Sync render options without rebuilding scene
   useEffect(() => {

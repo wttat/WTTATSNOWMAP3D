@@ -10,12 +10,20 @@ import type {
   TrailColorMode,
 } from '../types/resort';
 
+export interface LoadProgressState {
+  percent: number;
+  stage: string;
+  loadedBytes: number;
+  totalBytes: number;
+}
+
 interface SkiMapState {
   manifest: ManifestData | null;
   currentResortId: ResortId;
   reloadNonce: number;
   resortData: ResortData | null;
   loading: boolean;
+  loadProgress: LoadProgressState;
   error: string | null;
 
   trailColorMode: TrailColorMode;
@@ -39,6 +47,7 @@ interface SkiMapState {
 
   setManifest: (manifest: ManifestData) => void;
   setResortLoading: (resortId: ResortId) => void;
+  setLoadProgress: (progress: LoadProgressState) => void;
   setResortLoaded: (data: ResortData) => void;
   setResortError: (err: string) => void;
 
@@ -67,6 +76,7 @@ export const useSkiMapStore = create<SkiMapState>((set) => ({
   reloadNonce: 0,
   resortData: null,
   loading: true,
+  loadProgress: { percent: 0, stage: '准备加载雪场数据…', loadedBytes: 0, totalBytes: 0 },
   error: null,
 
   trailColorMode: 'difficulty',
@@ -94,6 +104,7 @@ export const useSkiMapStore = create<SkiMapState>((set) => ({
       currentResortId: resortId,
       reloadNonce: s.reloadNonce + 1,
       loading: true,
+      loadProgress: { percent: 0, stage: '准备加载雪场数据…', loadedBytes: 0, totalBytes: 0 },
       error: null,
       selectedRunId: null,
       selectedLiftId: null,
@@ -102,11 +113,13 @@ export const useSkiMapStore = create<SkiMapState>((set) => ({
       nightMode: false,
       gps: { status: 'idle' },
     })),
+  setLoadProgress: (loadProgress) => set({ loadProgress }),
   setResortLoaded: (data) =>
     set({
       resortData: data,
       currentResortId: data.id,
       loading: false,
+      loadProgress: { percent: 100, stage: '加载完成', loadedBytes: 0, totalBytes: 0 },
       error: null,
       activeCameraPreset: 'overview',
     }),
