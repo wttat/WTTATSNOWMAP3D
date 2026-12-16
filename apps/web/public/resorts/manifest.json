@@ -15,12 +15,12 @@
       "totalRunLengthKm": 32.4,
       "liftCount": 9,
       "aerialLiftCount": 8,
-      "nightSkiing": false,
-      "bundleBytes": 5714993,
+      "nightSkiing": true,
+      "bundleBytes": 5715049,
       "files": {
         "resort.json": {
-          "bytes": 233619,
-          "sha256": "f79cb0072816382d"
+          "bytes": 233675,
+          "sha256": "c175b51f6d265e59"
         },
         "terrain.glb": {
           "bytes": 1693980,
@@ -264,8 +264,8 @@
     },
     {
       "id": "songhuahu",
-      "nameZh": "万科松花湖度假区",
-      "nameEn": "Vanke Songhua Lake Resort",
+      "nameZh": "中旅松花湖度假区",
+      "nameEn": "CTS Songhua Lake Resort",
       "tagline": "590m落差 · 5.2km罗曼蒂克大道 · 雾凇林海",
       "minElevM": 316,
       "maxElevM": 909,
@@ -275,11 +275,11 @@
       "liftCount": 15,
       "aerialLiftCount": 7,
       "nightSkiing": true,
-      "bundleBytes": 4291517,
+      "bundleBytes": 4291515,
       "files": {
         "resort.json": {
-          "bytes": 269365,
-          "sha256": "924d9065a79ca720"
+          "bytes": 269363,
+          "sha256": "bc8210c058c327c9"
         },
         "terrain.glb": {
           "bytes": 1693972,
@@ -349,11 +349,11 @@
       "liftCount": 19,
       "aerialLiftCount": 16,
       "nightSkiing": false,
-      "bundleBytes": 5474904,
+      "bundleBytes": 5474911,
       "files": {
         "resort.json": {
-          "bytes": 561596,
-          "sha256": "18c1c3778c15e36d"
+          "bytes": 561603,
+          "sha256": "f88b1f35f2d0231a"
         },
         "terrain.glb": {
           "bytes": 2843308,
@@ -386,11 +386,11 @@
       "liftCount": 9,
       "aerialLiftCount": 8,
       "nightSkiing": false,
-      "bundleBytes": 7708271,
+      "bundleBytes": 7708276,
       "files": {
         "resort.json": {
-          "bytes": 413771,
-          "sha256": "6d3a07ebd98a3e0d"
+          "bytes": 413776,
+          "sha256": "822ebc9d29207e28"
         },
         "terrain.glb": {
           "bytes": 2843308,
@@ -423,11 +423,11 @@
       "liftCount": 15,
       "aerialLiftCount": 9,
       "nightSkiing": true,
-      "bundleBytes": 4964300,
+      "bundleBytes": 4964305,
       "files": {
         "resort.json": {
-          "bytes": 191192,
-          "sha256": "07ac23ffd7300ab6"
+          "bytes": 191197,
+          "sha256": "a264481a8579457a"
         },
         "terrain.glb": {
           "bytes": 1693980,
@@ -460,11 +460,11 @@
       "liftCount": 8,
       "aerialLiftCount": 6,
       "nightSkiing": true,
-      "bundleBytes": 5655237,
+      "bundleBytes": 5655243,
       "files": {
         "resort.json": {
-          "bytes": 120243,
-          "sha256": "4d0ea9abf9b64f5c"
+          "bytes": 120249,
+          "sha256": "d7a5f7ac8c94bda6"
         },
         "terrain.glb": {
           "bytes": 2843308,

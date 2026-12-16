@@ -44,7 +44,7 @@ const RESORT_REGIONS: ResortRegionGroup[] = [
     subtitle: '雾凇粉雪带',
     resorts: [
       { id: 'beidahu', short: '北大湖', nameZh: '北大湖滑雪度假区', tagline: '889m超大落差 · 竞赛级粉雪' },
-      { id: 'songhuahu', short: '松花湖', nameZh: '万科松花湖度假区', tagline: '590m落差 · 罗曼蒂克大道' },
+      { id: 'songhuahu', short: '松花湖', nameZh: '中旅松花湖度假区', tagline: '593m落差 · 罗曼蒂克大道' },
       { id: 'changbaishan', short: '长白山', nameZh: '长白山国际度假区', tagline: '港湾无风雪场 · 9索森林粉雪' },
     ],
   },

@@ -804,6 +804,12 @@ def build_lift_3d(
     lift_type = ov.get("type") or props.get("liftType") or "chair_lift"
 
     code, name_zh, name_en = parse_bilingual_name(raw_name)
+    if code and name_zh and not name_zh.upper().startswith(code.upper()):
+        # Preserve leading lift numbers like "3索 黄缆", "1号箱式缆车", "1号"
+        sep = "" if name_zh[0] in ("号", "索", "线") else " "
+        name_zh = f"{code}{sep}{name_zh}"
+    elif code and not name_zh:
+        name_zh = code
     if ov.get("nameZh"):
         name_zh = ov["nameZh"]
     if ov.get("nameEn"):
@@ -1119,7 +1125,7 @@ def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
         raw_grooming = ov.get("grooming") if "grooming" in ov else props.get("grooming")
         grooming = raw_grooming if raw_grooming in ("classic", "backcountry", "mogul") else None
         raw_uses = props.get("uses") or []
-        is_park = any(u in ("snow_park", "snowpark") for u in raw_uses)
+        is_park = bool(ov.get("isPark")) if "isPark" in ov else any(u in ("snow_park", "snowpark") for u in raw_uses)
         is_connection = ("connection" in raw_uses) and ("downhill" not in raw_uses) and not is_park
         width_m = ov.get("widthM")
         if width_m is None and code:
