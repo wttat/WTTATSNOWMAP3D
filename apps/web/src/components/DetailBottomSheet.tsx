@@ -109,7 +109,19 @@ export function DetailBottomSheet() {
             <span>起点海拔 {selectedRun.metrics.maxElevM}m</span>
             <span className="elev-arrow">→</span>
             <span>终点海拔 {selectedRun.metrics.minElevM}m</span>
+            {selectedRun.metrics.avgWidthM !== undefined && (
+              <>
+                <span className="meta-divider">·</span>
+                <strong className="width-inline">平均道宽 {selectedRun.metrics.avgWidthM}m</strong>
+              </>
+            )}
           </div>
+
+          {selectedRun.metrics.avgWidthM !== undefined && resortData.widthAttribution && (
+            <div className="width-source-note">
+              道宽来源：{resortData.widthAttribution.source}（{resortData.widthAttribution.date}）
+            </div>
+          )}
 
           <ProfileChart
             profile={selectedRun.profile}

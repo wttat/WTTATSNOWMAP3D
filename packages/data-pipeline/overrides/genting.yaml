@@ -8,6 +8,41 @@ paddingM: 900
 nightSkiing: true
 cameraAzimuthDeg: 70
 cameraElevationDeg: 35
+widthAttribution:
+  source: 云顶滑雪公园 2026-2027雪季官方雪道参数表（chonglihuaxue.cn 汇总）
+  date: "2026-09-11"
+  url: https://www.chonglihuaxue.cn/info.asp?id=239
+runWidthsByCode:
+  "3A": 16
+  "5A": 46
+  "1A": 40
+  "1B": 41
+  "1C": 27
+  "1F": 34
+  "1G": 35
+  "2A": 47
+  "6A": 30
+  "6B": 39
+  "6C": 49
+  "6K": 15
+  "6L": 78
+  "6O": 43
+  "8C": 48
+  "8E": 34
+  "22D": 41
+  "1D": 37
+  "1E": 25
+  "6D": 52
+  "6E": 58
+  "6F": 32
+  "6G": 35
+  "8A": 44
+  "8B": 49
+  "8D": 39
+  "22A": 38
+  "22B": 39
+  "22C": 38
+  "22F": 21
 liftNameOverrides:
   "1索, Lift 1": { nameZh: "1索（金花阁高速箱式）", nameEn: "Lift 1 Gondola", occupancy: 8, hasBubble: true, isHeated: true }
   "3索, Lift 3": { nameZh: "3索（高速吊椅）", nameEn: "Lift 3 Chair", occupancy: 4, hasBubble: false, isHeated: false }
@@ -17,4 +52,5 @@ liftNameOverrides:
 unnamedLiftLabels:
   chair_lift: "公园连接吊椅"
   magic_carpet: "教学区魔毯"
-runOverrides: {}
+runOverrides:
+  "翠菊花（云顶-万龙连接道）, King's Pleasure (Yunding – Wanlong Link Trail)": { widthM: 15 }

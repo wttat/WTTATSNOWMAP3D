@@ -144,12 +144,17 @@ export class TrailLayer {
       const ribbons: RunRenderBundle['ribbons'] = [];
       const borderMeshes: RunRenderBundle['borderMeshes'] = [];
 
+      const mainHalfWidth = run.metrics.avgWidthM
+        ? Math.max(4.5, Math.min(11.5, run.metrics.avgWidthM * 0.16))
+        : 6.0;
+      const borderHalfWidth = mainHalfWidth + 3.2;
+
       for (const seg of run.segments) {
         if (seg.points.length < 2) continue;
         const diffMeta = DIFFICULTY_META[seg.difficulty] ?? DIFFICULTY_META.intermediate;
 
         // Crisp white under-border ribbon for dark/black trails & visual separation against snow/slope map
-        const borderBuilt = buildRibbonGeometry(seg.points, 9.2, 3.0, 'difficulty', '#ffffff');
+        const borderBuilt = buildRibbonGeometry(seg.points, borderHalfWidth, 3.0, 'difficulty', '#ffffff');
         const borderMat = new THREE.MeshBasicMaterial({
           color: 0xffffff,
           transparent: true,
@@ -166,8 +171,8 @@ export class TrailLayer {
         borderMeshes.push({ mesh: borderMesh, geometry: borderBuilt.geometry, material: borderMat });
 
         // Main colored ribbon
-        const diffBuilt = buildRibbonGeometry(seg.points, 6.0, 4.2, 'difficulty', diffMeta.hex);
-        const slopeBuilt = buildRibbonGeometry(seg.points, 6.0, 4.2, 'slope', diffMeta.hex);
+        const diffBuilt = buildRibbonGeometry(seg.points, mainHalfWidth, 4.2, 'difficulty', diffMeta.hex);
+        const slopeBuilt = buildRibbonGeometry(seg.points, mainHalfWidth, 4.2, 'slope', diffMeta.hex);
         slopeBuilt.geometry.dispose(); // only needed slope color buffer
 
         if (colorMode === 'slope') {

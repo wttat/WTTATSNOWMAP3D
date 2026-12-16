@@ -9,6 +9,35 @@ paddingM: 900
 nightSkiing: false
 cameraAzimuthDeg: 35
 cameraElevationDeg: 34
+widthAttribution:
+  source: 雪如意滑雪场官方雪道参数表（chonglihuaxue.com 汇总）
+  date: "2026-06-11"
+  url: https://www.chonglihuaxue.com/info.asp?id=165
+runWidthsByCode:
+  "A1": 36
+  "A3": 47
+  "A5": 37
+  "A6": 53
+  "B1": 39
+  "B2": 50
+  "B3": 31
+  "B5": 36
+  "B6": 40
+  "B7": 35
+  "B8": 42
+  "B9": 41
+  "B10": 37
+  "B11": 107
+  "B12": 38
+  "C1": 50
+  "C2": 45
+  "C3": 33
+  "C5": 53
+  "C6": 48
+  "C7": 37
+  "C8": 43
+  "C9": 46
+  "C10": 179
 liftNameOverrides: {}
 unnamedLiftLabels:
   gondola: "高速箱式缆车"

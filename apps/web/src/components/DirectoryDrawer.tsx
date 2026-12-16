@@ -126,7 +126,9 @@ export function DirectoryDrawer() {
                         {run.isLit && <Moon size={12} className="lit-inline" />}
                       </div>
                       <div className="dir-meta">
-                        {meta.label} · 落差 {run.metrics.verticalDropM}m · 均坡 {run.metrics.avgSlopeDeg}° · 最大{' '}
+                        {meta.label} · 落差 {run.metrics.verticalDropM}m
+                        {run.metrics.avgWidthM !== undefined ? ` · 宽 ${run.metrics.avgWidthM}m` : ''} · 均坡{' '}
+                        {run.metrics.avgSlopeDeg}° · 最大{' '}
                         <span style={{ color: slopeDegToHex(run.metrics.maxSlopeDeg), fontWeight: 600 }}>
                           {run.metrics.maxSlopeDeg}°
                         </span>

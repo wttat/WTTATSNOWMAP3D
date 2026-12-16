@@ -985,6 +985,7 @@ def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
 
     # Process & aggregate runs (merges split OSM segments sharing the same canonical run name)
     run_ov_map = overrides.get("runOverrides") or {}
+    run_widths_by_code = {str(k).upper(): float(v) for k, v in (overrides.get("runWidthsByCode") or {}).items()}
     grouped_runs: dict[str, list[dict[str, Any]]] = {}
     unnamed_run_idx = 0
 
@@ -1010,6 +1011,9 @@ def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
         if diff not in DIFF_RANK:
             diff = "intermediate"
         is_lit = bool(ov.get("isLit") if "isLit" in ov else (props.get("lit") is True))
+        width_m = ov.get("widthM")
+        if width_m is None and code:
+            width_m = run_widths_by_code.get(code.upper())
 
         for line_coords in extract_linestrings(feat["geometry"]):
             seg_data = process_run_segment(line_coords, field)
@@ -1033,6 +1037,7 @@ def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
                 "nameEn": cur_en,
                 "difficulty": diff,
                 "isLit": is_lit,
+                "widthM": float(width_m) if width_m is not None else None,
                 "seg": seg_data,
             })
 
@@ -1081,6 +1086,21 @@ def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
             dist_offset += s_item["seg"]["length3dM"]
 
         display_zh = f"{first['code']} {first['nameZh']}".strip() if first["code"] and not first["nameZh"].startswith(first["code"]) else first["nameZh"]
+        width_vals = [x["widthM"] for x in items if x.get("widthM") is not None]
+        metrics_obj: dict[str, Any] = {
+            "length3dM": round(total_3d),
+            "horizLengthM": round(total_horiz),
+            "verticalDropM": round(vert_drop),
+            "maxElevM": round(max_elev),
+            "minElevM": round(min_elev),
+            "avgSlopeDeg": round(avg_slope_deg, 1),
+            "avgSlopePct": round(avg_slope_pct, 1),
+            "maxSlopeDeg": round(max_slope_deg, 1),
+            "maxSlopePct": round(max_slope_pct, 1),
+        }
+        if width_vals:
+            metrics_obj["avgWidthM"] = round(width_vals[0])
+
         runs_out.append({
             "id": f"{slug}-run-{r_idx + 1:02d}",
             "code": first["code"],
@@ -1089,17 +1109,7 @@ def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
             "difficulty": overall_diff,
             "difficultyCn": DIFF_CN.get(overall_diff, "中级道"),
             "isLit": is_lit,
-            "metrics": {
-                "length3dM": round(total_3d),
-                "horizLengthM": round(total_horiz),
-                "verticalDropM": round(vert_drop),
-                "maxElevM": round(max_elev),
-                "minElevM": round(min_elev),
-                "avgSlopeDeg": round(avg_slope_deg, 1),
-                "avgSlopePct": round(avg_slope_pct, 1),
-                "maxSlopeDeg": round(max_slope_deg, 1),
-                "maxSlopePct": round(max_slope_pct, 1),
-            },
+            "metrics": metrics_obj,
             "servedByLiftIds": [],
             "segments": segments_out,
             "profile": profile,
@@ -1224,6 +1234,8 @@ def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
         "runs": runs_out,
         "lifts": lifts_out,
     }
+    if overrides.get("widthAttribution"):
+        resort_json["widthAttribution"] = overrides["widthAttribution"]
 
     json_path = out_dir / "resort.json"
     json_path.write_text(json.dumps(resort_json, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")

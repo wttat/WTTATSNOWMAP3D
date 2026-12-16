@@ -81,6 +81,13 @@ export interface RunMetrics {
   avgSlopePct: number;
   maxSlopeDeg: number;
   maxSlopePct: number;
+  avgWidthM?: number;
+}
+
+export interface WidthAttribution {
+  source: string;
+  date: string;
+  url?: string;
 }
 
 export interface SkiRun {
@@ -165,6 +172,7 @@ export interface ResortData {
   };
   runs: SkiRun[];
   lifts: SkiLift[];
+  widthAttribution?: WidthAttribution;
 }
 
 export interface GpsPositionState {

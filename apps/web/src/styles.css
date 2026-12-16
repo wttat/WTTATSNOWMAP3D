@@ -863,6 +863,19 @@ body,
   font-weight: 700;
 }
 
+.width-inline {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.width-source-note {
+  margin-top: 4px;
+  text-align: center;
+  font-size: 10px;
+  color: var(--text-secondary);
+  opacity: 0.85;
+}
+
 /* Interactive SVG Elevation & Slope Profile */
 .profile-section {
   margin-top: 10px;

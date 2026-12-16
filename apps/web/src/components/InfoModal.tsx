@@ -127,6 +127,11 @@ export function InfoModal() {
               'Data from OpenSkiData / OpenSkiMap.org, © OpenStreetMap contributors (ODbL), Skimap.org, Who\'s On First, © Mapterhorn; Elevation via AWS Terrain Tiles.'}{' '}
             Satellite imagery © Esri World Imagery. Weather forecast by Open-Meteo.com (CC BY 4.0).
           </p>
+          {resortData?.widthAttribution && (
+            <p style={{ marginTop: 6 }}>
+              官方平均道宽来源：{resortData.widthAttribution.source}（发布/核对日期：{resortData.widthAttribution.date}）。
+            </p>
+          )}
         </div>
       </div>
     </div>

@@ -8,6 +8,42 @@ paddingM: 850
 nightSkiing: true
 cameraAzimuthDeg: 10
 cameraElevationDeg: 35
+widthAttribution:
+  source: 富龙四季小镇官方雪道参数表（chonglihuaxue.com 汇总）
+  date: "2026-06-11"
+  url: https://www.chonglihuaxue.com/info.asp?id=167
+runWidthsByCode:
+  "A1": 20
+  "A2": 20
+  "A3": 50
+  "A5": 50
+  "A6": 30
+  "A7": 30
+  "A8": 30
+  "A9": 70
+  "A10": 50
+  "B1": 30
+  "B2": 18
+  "B3": 40
+  "B5": 30
+  "B6": 30
+  "B7": 30
+  "B8": 35
+  "B9": 45
+  "B10": 30
+  "B11": 30
+  "B12": 30
+  "B13": 30
+  "B15": 30
+  "C1": 34
+  "C2": 38
+  "C3": 30
+  "C5": 30
+  "C6": 30
+  "C7": 30
+  "C8": 30
+  "C9": 30
+  "C10": 30
 liftNameOverrides:
   "L1": { nameZh: "L1（高速箱椅混合索）", nameEn: "L1 Mixed Gondola/Chair", occupancy: 6, hasBubble: true }
   "L2": { nameZh: "L2（初级高速吊椅）", nameEn: "L2 Chair", occupancy: 4 }
@@ -16,36 +52,36 @@ liftNameOverrides:
 unnamedLiftLabels:
   magic_carpet: "夜场教学魔毯"
 runOverrides:
-  "A1": { nameZh: "A1 启蒙道", isLit: true }
-  "A2": { nameZh: "A2 初学道", isLit: true }
-  "A3": { nameZh: "A3 练习道", isLit: true }
+  "A1": { nameZh: "A1 蓝调", isLit: true }
+  "A2": { nameZh: "A2 管弦", isLit: true }
+  "A3": { nameZh: "A3 民谣", isLit: true }
   "A4": { nameZh: "A4 教学道", isLit: true }
-  "A5": { nameZh: "A5 欢乐道", difficulty: "easy", isLit: true }
-  "A7": { nameZh: "A7 彩霞道", isLit: true }
-  "A8": { nameZh: "A8 飞扬道", isLit: true }
-  "A9": { nameZh: "A9 追风道", isLit: true }
-  "A10": { nameZh: "A10 漫步道", isLit: true }
-  "B1": { nameZh: "B1 腾跃道" }
-  "B2": { nameZh: "B2 星光大道", isLit: true }
-  "B3": { nameZh: "B3 疾风道" }
-  "B5": { nameZh: "B5 峻岭道" }
-  "B6": { nameZh: "B6 舒悦道", isLit: true }
-  "B7": { nameZh: "B7 云端道", isLit: true }
-  "B8": { nameZh: "B8 凌空道" }
-  "B9": { nameZh: "B9 猎鹰道" }
-  "B10": { nameZh: "B10 畅滑道", isLit: true }
-  "B11": { nameZh: "B11 回旋道", isLit: true }
-  "B12": { nameZh: "B12 挑战道" }
-  "B13": { nameZh: "B13 飞瀑道" }
-  "B15": { nameZh: "B15 陡崖道" }
-  "C1": { nameZh: "C1 龙脊中级道" }
-  "C2": { nameZh: "C2 穿林道" }
-  "C3": { nameZh: "C3 飞龙贯通道" }
-  "C5": { nameZh: "C5 峻坡道" }
-  "C6": { nameZh: "C6 绝壁道" }
-  "C7": { nameZh: "C7 松涛道" }
-  "C8": { nameZh: "C8 晨曦道" }
-  "C9": { nameZh: "C9 远眺道" }
-  "C10": { nameZh: "C10 锦绣道" }
-  "D1": { nameZh: "D1 森林初道" }
-  "D2": { nameZh: "D2 林间漫道" }
+  "A5": { nameZh: "A5 灵魂", difficulty: "easy", isLit: true }
+  "A7": { nameZh: "A7 节奏布鲁斯", isLit: true }
+  "A8": { nameZh: "A8 浩室", isLit: true }
+  "A9": { nameZh: "A9 嘻哈", isLit: true }
+  "A10": { nameZh: "A10 古典", isLit: true }
+  "B1": { nameZh: "B1 摇滚" }
+  "B2": { nameZh: "B2 交响", isLit: true }
+  "B3": { nameZh: "B3 丛林" }
+  "B5": { nameZh: "B5 说唱" }
+  "B6": { nameZh: "B6 乡村", isLit: true }
+  "B7": { nameZh: "B7 电子", isLit: true }
+  "B8": { nameZh: "B8 放克" }
+  "B9": { nameZh: "B9 摇摆" }
+  "B10": { nameZh: "B10 阿卡贝拉", isLit: true }
+  "B11": { nameZh: "B11 萨尔萨", isLit: true }
+  "B12": { nameZh: "B12 伦巴" }
+  "B13": { nameZh: "B13 打击乐" }
+  "B15": { nameZh: "B15 金属" }
+  "C1": { nameZh: "C1 朋克" }
+  "C2": { nameZh: "C2 爵士" }
+  "C3": { nameZh: "C3 流行" }
+  "C5": { nameZh: "C5 雷鬼" }
+  "C6": { nameZh: "C6 迪斯科" }
+  "C7": { nameZh: "C7 拉丁" }
+  "C8": { nameZh: "C8 约德尔" }
+  "C9": { nameZh: "C9 波普" }
+  "C10": { nameZh: "C10 都市" }
+  "D1": { nameZh: "D1 咏叹" }
+  "D2": { nameZh: "D2 自赏" }
