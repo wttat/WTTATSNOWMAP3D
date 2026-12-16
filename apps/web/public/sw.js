@@ -1,5 +1,5 @@
-const CACHE_NAME = 'wttatsnowmap3d-v1';
-const RESORT_CACHE = 'wttatsnowmap3d-resorts-v1';
+const CACHE_NAME = 'wttatsnowmap3d-v2';
+const RESORT_CACHE = 'wttatsnowmap3d-resorts-v2';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -26,7 +26,24 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Cache-first for heavy resort 3D bundles (.glb, .webp, resort.json) so mountain offline usage works reliably
+  // Always network-first for manifest.json so newly added resorts appear immediately
+  if (url.pathname.endsWith('/resorts/manifest.json')) {
+    const cleanKey = new Request(`${url.origin}${url.pathname}`);
+    event.respondWith(
+      fetch(req, { cache: 'no-cache' })
+        .then((res) => {
+          if (res.ok) {
+            const clone = res.clone();
+            caches.open(RESORT_CACHE).then((c) => c.put(cleanKey, clone));
+          }
+          return res;
+        })
+        .catch(() => caches.open(RESORT_CACHE).then((c) => c.match(cleanKey)))
+    );
+    return;
+  }
+
+  // Cache-first for heavy resort 3D bundles (.glb, .webp, resort.json) for offline mountain use
   if (url.pathname.includes('/resorts/')) {
     event.respondWith(
       caches.open(RESORT_CACHE).then(async (cache) => {
