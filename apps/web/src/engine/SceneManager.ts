@@ -29,6 +29,22 @@ export interface SceneCallbacks {
   onClearSelection: () => void;
 }
 
+const WORLD_NORTH = new THREE.Vector3(0, 0, -1);
+const _viewNorth = new THREE.Vector3();
+const _invCamRot = new THREE.Matrix4();
+
+/**
+ * Compute clockwise CSS rotation angle (degrees) for a 2D compass dial whose
+ * 'N' arrow points up at 0°, given a Three.js camera in our UTM scene (+X East, -Z North).
+ * Works cleanly even at straight-down top-down pitch without gimbal lock.
+ */
+export function computeCompassRotationDeg(camera: THREE.Camera): number {
+  camera.updateMatrixWorld();
+  _invCamRot.extractRotation(camera.matrixWorldInverse);
+  _viewNorth.copy(WORLD_NORTH).applyMatrix4(_invCamRot);
+  return (Math.atan2(_viewNorth.x, _viewNorth.y) * 180) / Math.PI;
+}
+
 export class SceneManager {
   private container: HTMLElement;
   private callbacks: SceneCallbacks;
@@ -46,6 +62,8 @@ export class SceneManager {
   private trailLayer = new TrailLayer();
   private liftLayer = new LiftLayer();
   private labelOverlay: LabelOverlayManager;
+  private compassDialEl: HTMLElement | null = null;
+  private lastCompassDeg = Number.NaN;
   private gpsGroup = new THREE.Group();
   private gpsPulseRing: THREE.Mesh;
   private gpsHeadingCone: THREE.Mesh;
@@ -346,6 +364,41 @@ export class SceneManager {
     }
   }
 
+  public setCompassDialElement(el: HTMLElement | null): void {
+    this.compassDialEl = el;
+    this.lastCompassDeg = Number.NaN;
+    this.syncCompass();
+  }
+
+  /**
+   * Smoothly rotate camera around current target so True North (-Z) points straight up,
+   * preserving current zoom distance and pitch angle (Apple Maps compass tap behavior).
+   */
+  public alignNorth(): void {
+    const offset = this.camera.position.clone().sub(this.controls.target);
+    const horizDist = Math.hypot(offset.x, offset.z);
+    if (horizDist < 1) return;
+    // Looking North (-Z) means camera sits directly South (+Z) of target
+    const endPos: [number, number, number] = [
+      this.controls.target.x,
+      this.camera.position.y,
+      this.controls.target.z + horizDist,
+    ];
+    this.flyToPose({
+      position: endPos,
+      target: [this.controls.target.x, this.controls.target.y, this.controls.target.z],
+    }, 0.55);
+  }
+
+  private syncCompass(): void {
+    if (!this.compassDialEl) return;
+    const deg = computeCompassRotationDeg(this.camera);
+    if (Number.isNaN(this.lastCompassDeg) || Math.abs(deg - this.lastCompassDeg) > 0.15) {
+      this.lastCompassDeg = deg;
+      this.compassDialEl.style.transform = `rotate(${deg.toFixed(1)}deg)`;
+    }
+  }
+
   public flyToPreset(preset: CameraPreset): void {
     if (!this.resort) return;
     this.flyToPose(this.resort.cameras[preset]);
@@ -543,6 +596,7 @@ export class SceneManager {
       }
 
       this.renderer.render(this.scene, this.camera);
+      this.syncCompass();
 
       // Lock labels to 3D geometry at full 60fps via direct DOM transform (zero React re-renders)
       this.labelOverlay.update(

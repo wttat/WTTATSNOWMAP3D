@@ -10,6 +10,7 @@ import { useSkiMapStore } from '../store/useSkiMapStore';
 export function SkiMapCanvas() {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const labelHostRef = useRef<HTMLDivElement | null>(null);
+  const compassDialRef = useRef<HTMLDivElement | null>(null);
   const managerRef = useRef<SceneManager | null>(null);
 
   const currentResortId = useSkiMapStore((s) => s.currentResortId);
@@ -46,9 +47,11 @@ export function SkiMapCanvas() {
       onSelectLift: (id) => selectLift(id),
       onClearSelection: () => clearSelection(),
     });
+    mgr.setCompassDialElement(compassDialRef.current);
     managerRef.current = mgr;
 
     return () => {
+      mgr.setCompassDialElement(null);
       mgr.dispose();
       managerRef.current = null;
     };
@@ -150,6 +153,39 @@ export function SkiMapCanvas() {
     <div className="canvas-wrapper">
       <div ref={containerRef} className="webgl-host" />
       <div ref={labelHostRef} className="labels-layer" />
+      <button
+        type="button"
+        className="lg-compass lg-surface"
+        onClick={() => managerRef.current?.alignNorth()}
+        aria-label="指北针，点击正北对齐"
+        title="指北针 · 点击恢复上北下南"
+      >
+        <div ref={compassDialRef} className="lg-compass-dial">
+          <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
+            {/* Subtle cardinal ticks */}
+            <line x1="18" y1="2.5" x2="18" y2="5" stroke="currentColor" strokeOpacity="0.35" strokeWidth="1.2" />
+            <line x1="33.5" y1="18" x2="31" y2="18" stroke="currentColor" strokeOpacity="0.28" strokeWidth="1.1" />
+            <line x1="18" y1="33.5" x2="18" y2="31" stroke="currentColor" strokeOpacity="0.28" strokeWidth="1.1" />
+            <line x1="2.5" y1="18" x2="5" y2="18" stroke="currentColor" strokeOpacity="0.28" strokeWidth="1.1" />
+            {/* North label */}
+            <text
+              x="18"
+              y="11.2"
+              textAnchor="middle"
+              fill="#ef4444"
+              fontSize="7.5"
+              fontWeight="800"
+              fontFamily="-apple-system, BlinkMacSystemFont, sans-serif"
+            >
+              N
+            </text>
+            {/* Red North needle & silver South tail */}
+            <polygon points="18,12.5 21.4,19.2 18,17.8 14.6,19.2" fill="#ef4444" />
+            <polygon points="18,28.5 20.8,19.2 18,20.4 15.2,19.2" fill="currentColor" fillOpacity="0.38" />
+            <circle cx="18" cy="19.2" r="1.6" fill="#ffffff" stroke="currentColor" strokeOpacity="0.35" strokeWidth="0.8" />
+          </svg>
+        </div>
+      </button>
     </div>
   );
 }

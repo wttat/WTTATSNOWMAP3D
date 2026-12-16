@@ -4,6 +4,7 @@ import { getLiftMeta, matchesDifficultyFilter, slopeDegToHex, slopeDegToRgb255 }
 import { LiftLayer } from './LiftLayer';
 import { pickFeatureAtScreenPoint } from './PickingService';
 import { latLonToLocalScene, latLonToUtm } from './projection';
+import { computeCompassRotationDeg } from './SceneManager';
 import { TrailLayer } from './TrailLayer';
 import type { ResortData, SkiLift, SkiRun } from '../types/resort';
 
@@ -243,5 +244,31 @@ describe('TrailLayer opaque default rendering', () => {
     expect((r2Main.material as THREE.MeshBasicMaterial).opacity).toBeLessThan(0.5);
 
     trails.dispose();
+  });
+});
+
+describe('3D compass heading projection', () => {
+  it('points North up when looking North, left when looking East, right when looking West, and avoids top-down gimbal lock', () => {
+    const cam = new THREE.PerspectiveCamera(45, 1, 1, 5000);
+
+    // Camera South looking North (-Z) -> North is up (0°)
+    cam.position.set(0, 500, 1000);
+    cam.lookAt(0, 0, 0);
+    expect(computeCompassRotationDeg(cam)).toBeCloseTo(0, 1);
+
+    // Camera West looking East (+X) -> North (-Z) is to the left (-90°)
+    cam.position.set(-1000, 500, 0);
+    cam.lookAt(0, 0, 0);
+    expect(computeCompassRotationDeg(cam)).toBeCloseTo(-90, 1);
+
+    // Camera East looking West (-X) -> North (-Z) is to the right (+90°)
+    cam.position.set(1000, 500, 0);
+    cam.lookAt(0, 0, 0);
+    expect(computeCompassRotationDeg(cam)).toBeCloseTo(90, 1);
+
+    // Camera North looking South (+Z) -> North is down (±180°)
+    cam.position.set(0, 500, -1000);
+    cam.lookAt(0, 0, 0);
+    expect(Math.abs(computeCompassRotationDeg(cam))).toBeCloseTo(180, 1);
   });
 });
