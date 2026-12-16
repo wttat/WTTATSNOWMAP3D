@@ -25,6 +25,8 @@ TARGET_RESORTS: dict[str, list[str]] = {
     "thaiwoo": ["太舞滑雪场", "太舞滑雪小镇", "Thaiwoo"],
     "fulong": ["富龙滑雪场", "Fulong"],
     "xueruyi": ["雪如意滑雪场", "雪如意", "Snow Ruyi"],
+    # 承德 (UTM 50N)
+    "jinshanling": ["金山岭滑雪场", "金山岭银河", "Jinshanling"],
     # 吉林 (UTM 52N)
     "beidahu": ["Beidahu Ski Resort", "北大湖滑雪度假区", "北大湖滑雪场", "北大湖"],
     "songhuahu": ["Songhua Lake Ski Resort", "Vanke Songhua", "松花湖滑雪场", "松花湖"],
@@ -50,6 +52,7 @@ RESORT_BBOXES: dict[str, tuple[float, float, float, float]] = {
     "thaiwoo": (115.38, 40.86, 115.50, 40.96),
     "fulong": (115.25, 40.92, 115.36, 41.02),
     "xueruyi": (115.445, 40.895, 115.535, 40.960),
+    "jinshanling": (117.44, 40.74, 117.55, 40.84),
     "beidahu": (126.45, 43.30, 126.80, 43.54),
     "songhuahu": (126.45, 43.55, 126.80, 43.80),
     "changbaishan": (127.43, 42.04, 127.58, 42.17),

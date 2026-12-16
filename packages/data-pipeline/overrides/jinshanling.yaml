@@ -1,0 +1,17 @@
+id: jinshanling
+nameZh: 金山岭滑雪场
+nameEn: Jinshanling Ski Resort
+tagline: 河北承德滦平 · 517m落差 · 银河高级道群
+region: 河北承德 · 滦平
+utmZone: 50
+verticalExaggeration: 1.25
+paddingM: 900
+nightSkiing: false
+cameraAzimuthDeg: 25
+cameraElevationDeg: 34
+liftNameOverrides: {}
+unnamedLiftLabels:
+  gondola: "高速箱式缆车"
+  chair_lift: "高速吊椅"
+  magic_carpet: "初级区魔毯"
+runOverrides: {}

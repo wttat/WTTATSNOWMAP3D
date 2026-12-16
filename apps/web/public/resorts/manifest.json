@@ -189,6 +189,43 @@
       }
     },
     {
+      "id": "jinshanling",
+      "nameZh": "金山岭滑雪场",
+      "nameEn": "Jinshanling Ski Resort",
+      "tagline": "河北承德滦平 · 517m落差 · 银河高级道群",
+      "minElevM": 1138,
+      "maxElevM": 1655,
+      "verticalDropM": 517,
+      "runCount": 19,
+      "totalRunLengthKm": 19.2,
+      "liftCount": 2,
+      "aerialLiftCount": 2,
+      "nightSkiing": false,
+      "bundleBytes": 3018695,
+      "files": {
+        "resort.json": {
+          "bytes": 116467,
+          "sha256": "2933ced995030f98"
+        },
+        "terrain.glb": {
+          "bytes": 2145556,
+          "sha256": "b7eaa34e3a1a3a13"
+        },
+        "albedo.webp": {
+          "bytes": 67986,
+          "sha256": "78e23fe178a52e9b"
+        },
+        "slope.webp": {
+          "bytes": 213360,
+          "sha256": "47bead3d146e4813"
+        },
+        "satellite.webp": {
+          "bytes": 475326,
+          "sha256": "c336db2a7dbd6018"
+        }
+      }
+    },
+    {
       "id": "beidahu",
       "nameZh": "北大湖滑雪度假区",
       "nameEn": "Beidahu Ski Resort",

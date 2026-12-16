@@ -1282,6 +1282,7 @@ ALL_RESORT_SLUGS = (
     "thaiwoo",
     "fulong",
     "xueruyi",
+    "jinshanling",
     "beidahu",
     "songhuahu",
     "changbaishan",

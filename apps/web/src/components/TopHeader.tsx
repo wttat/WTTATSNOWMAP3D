@@ -31,6 +31,14 @@ const RESORT_REGIONS: ResortRegionGroup[] = [
     ],
   },
   {
+    id: 'chengde',
+    nameZh: '承德',
+    subtitle: '河北滦平 · 京郊',
+    resorts: [
+      { id: 'jinshanling', short: '金山岭', nameZh: '金山岭滑雪场', tagline: '517m落差 · 银河高级道群' },
+    ],
+  },
+  {
     id: 'jilin',
     nameZh: '吉林',
     subtitle: '雾凇粉雪带',

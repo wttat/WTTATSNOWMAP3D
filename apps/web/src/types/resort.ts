@@ -4,6 +4,7 @@ export type ResortId =
   | 'thaiwoo'
   | 'fulong'
   | 'xueruyi'
+  | 'jinshanling'
   | 'beidahu'
   | 'songhuahu'
   | 'changbaishan'
