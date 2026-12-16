@@ -1805,6 +1805,65 @@ body,
   color: #94a3b8;
 }
 
+.wx-uv-pill,
+.sun-uv-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.wx-uv-pill.is-low,
+.sun-uv-pill.is-low {
+  background: rgba(34, 197, 94, 0.22);
+  color: #86efac;
+}
+
+.wx-uv-pill.is-mod,
+.sun-uv-pill.is-mod {
+  background: rgba(250, 204, 21, 0.24);
+  color: #fde047;
+}
+
+.wx-uv-pill.is-high,
+.sun-uv-pill.is-high {
+  background: rgba(249, 115, 22, 0.28);
+  color: #fdba74;
+}
+
+.wx-uv-pill.is-extreme,
+.sun-uv-pill.is-extreme {
+  background: rgba(239, 68, 68, 0.3);
+  color: #fca5a5;
+}
+
+.wx-hour-uv {
+  font-size: 9px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.wx-hour-uv.is-low {
+  color: #86efac;
+}
+
+.wx-hour-uv.is-mod {
+  color: #fde047;
+}
+
+.wx-hour-uv.is-high {
+  color: #fdba74;
+}
+
+.wx-hour-uv.is-extreme {
+  color: #fca5a5;
+}
+
 /* 3D Solar Simulation & Aspect Control Dock (Smoked Liquid Glass) */
 .sun-dock {
   position: absolute;

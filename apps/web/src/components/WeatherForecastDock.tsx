@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import {
   fetchResortWeather,
+  formatUvMeta,
   type ResortWeatherData,
   type WeatherIconKind,
 } from '../bridge/weather';
@@ -164,6 +165,11 @@ export function WeatherForecastDock() {
               <span className="wx-wind">
                 <Wind size={12} /> {active.windDirZh} 阵风{active.windGustBeaufort}级
               </span>
+              {active.daily[0]?.uvIndexMax >= 0.5 && (
+                <span className={`wx-uv-pill is-${formatUvMeta(active.daily[0].uvIndexMax).tone}`}>
+                  UV峰值 {active.daily[0].uvIndexMax.toFixed(1)}·{formatUvMeta(active.daily[0].uvIndexMax).label}
+                </span>
+              )}
               {total7dSnow > 0 && <span className="wx-snow-pill">7日新雪 {total7dSnow}cm</span>}
             </>
           ) : loading ? (
@@ -296,6 +302,11 @@ export function WeatherForecastDock() {
                   <WeatherGlyph icon={hr.icon} size={15} />
                   <strong className="wx-hour-temp">{Math.round(hr.tempC)}°</strong>
                   <span className="wx-hour-feel">体{hr.apparentTempC}°</span>
+                  {hr.uvIndex >= 0.5 && (
+                    <span className={`wx-hour-uv is-${formatUvMeta(hr.uvIndex).tone}`}>
+                      UV {hr.uvIndex.toFixed(1)}
+                    </span>
+                  )}
                   {hr.snowfallCm > 0 ? (
                     <span className="wx-day-snow">❄{hr.snowfallCm}cm</span>
                   ) : (

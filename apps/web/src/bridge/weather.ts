@@ -19,6 +19,7 @@ export interface HourlyForecast {
   isHighWind: boolean;
   cloudCoverPct: number;
   directRadiationWm2: number;
+  uvIndex: number;
 }
 
 export interface DailyForecast {
@@ -35,6 +36,7 @@ export interface DailyForecast {
   windGustBeaufort: number;
   windDirZh: string;
   isHighWind: boolean;
+  uvIndexMax: number;
   hours: HourlyForecast[];
 }
 
@@ -77,6 +79,19 @@ export function kmhToBeaufort(kmh: number): number {
     if (v < BEAUFORT_MAX_KMH[i]) return i;
   }
   return 12;
+}
+
+export type UvTone = 'low' | 'mod' | 'high' | 'extreme';
+
+/** Classify WMO UV Index into Chinese risk level and UI tone. */
+export function formatUvMeta(uv: number): { label: string; tone: UvTone } {
+  const v = Math.max(0, uv);
+  if (v < 0.5) return { label: '无', tone: 'low' };
+  if (v < 3) return { label: '低', tone: 'low' };
+  if (v < 6) return { label: '中等', tone: 'mod' };
+  if (v < 8) return { label: '强', tone: 'high' };
+  if (v < 11) return { label: '很强', tone: 'extreme' };
+  return { label: '极强', tone: 'extreme' };
 }
 
 export function wmoCodeToMeta(code: number): { text: string; icon: DailyForecast['icon'] } {
@@ -127,6 +142,7 @@ interface OpenMeteoRaw {
     wind_direction_10m?: number[];
     cloud_cover?: number[];
     direct_radiation?: number[];
+    uv_index?: number[];
   };
   daily?: {
     time?: string[];
@@ -136,6 +152,7 @@ interface OpenMeteoRaw {
     snowfall_sum?: number[];
     wind_gusts_10m_max?: number[];
     wind_direction_10m_dominant?: number[];
+    uv_index_max?: number[];
   };
 }
 
@@ -173,6 +190,7 @@ export function parseElevationSnapshot(raw: OpenMeteoRaw, fallbackElevM: number)
       isHighWind: gustBf >= 6,
       cloudCoverPct: Math.round(Number(h.cloud_cover?.[i] ?? 25)),
       directRadiationWm2: Math.round(Number(h.direct_radiation?.[i] ?? 0)),
+      uvIndex: Number(Math.max(0, Number(h.uv_index?.[i] ?? 0)).toFixed(1)),
     };
     const arr = hoursByDate.get(datePart);
     if (arr) arr.push(item);
@@ -188,6 +206,11 @@ export function parseElevationSnapshot(raw: OpenMeteoRaw, fallbackElevM: number)
     const gustMax = Math.round(Number(d.wind_gusts_10m_max?.[idx] ?? 0));
     const gustBf = kmhToBeaufort(gustMax);
     const snowCm = Number(Number(d.snowfall_sum?.[idx] ?? 0).toFixed(1));
+    const dayHours = hoursByDate.get(dateStr) ?? [];
+    const fallbackUvMax = dayHours.reduce((m, hr) => Math.max(m, hr.uvIndex), 0);
+    const uvIndexMax = Number(
+      Math.max(0, Number(d.uv_index_max?.[idx] ?? fallbackUvMax)).toFixed(1)
+    );
     return {
       date: dateStr,
       dayLabel,
@@ -202,7 +225,8 @@ export function parseElevationSnapshot(raw: OpenMeteoRaw, fallbackElevM: number)
       windGustBeaufort: gustBf,
       windDirZh: windDegToCompassZh(Number(d.wind_direction_10m_dominant?.[idx] ?? 0)),
       isHighWind: gustBf >= 6,
-      hours: hoursByDate.get(dateStr) ?? [],
+      uvIndexMax,
+      hours: dayHours,
     };
   });
 
@@ -232,8 +256,8 @@ function buildUrl(lat: number, lng: number, elevationM: number): string {
     longitude: lng.toFixed(4),
     elevation: String(Math.round(elevationM)),
     current: 'temperature_2m,apparent_temperature,wind_speed_10m,wind_gusts_10m,wind_direction_10m,weather_code',
-    hourly: 'weather_code,temperature_2m,apparent_temperature,snowfall,wind_speed_10m,wind_gusts_10m,wind_direction_10m,cloud_cover,direct_radiation',
-    daily: 'weather_code,temperature_2m_max,temperature_2m_min,snowfall_sum,wind_gusts_10m_max,wind_direction_10m_dominant',
+    hourly: 'weather_code,temperature_2m,apparent_temperature,snowfall,wind_speed_10m,wind_gusts_10m,wind_direction_10m,cloud_cover,direct_radiation,uv_index',
+    daily: 'weather_code,temperature_2m_max,temperature_2m_min,snowfall_sum,wind_gusts_10m_max,wind_direction_10m_dominant,uv_index_max',
     forecast_days: '7',
     timezone: 'Asia/Shanghai',
   });
@@ -241,7 +265,7 @@ function buildUrl(lat: number, lng: number, elevationM: number): string {
 }
 
 export async function fetchResortWeather(resort: ResortData, forceRefresh = false): Promise<ResortWeatherData> {
-  const storageKey = `wttatsnowmap3d_weather_v4_${resort.id}`;
+  const storageKey = `wttatsnowmap3d_weather_v5_${resort.id}`;
   const now = Date.now();
 
   if (!forceRefresh) {

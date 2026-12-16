@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { Cloud, Pause, Play, RotateCcw, Sun, Sunrise, Sunset, X } from 'lucide-react';
+import { formatUvMeta } from '../bridge/weather';
 import {
   computeDaySunSchedule,
   computeSolarPosition,
@@ -69,17 +70,20 @@ export function SunControlBar() {
     return null;
   }
 
-  // Match Open-Meteo hourly cloud cover & summit temp for this date & hour
+  // Match Open-Meteo hourly cloud cover, UV index & summit temp for this date & hour
   const matchedDay = resortWeather?.summit.daily.find((d) => d.date === sunDateIso) ?? resortWeather?.summit.daily[0];
   const roundedH = Math.max(0, Math.min(23, Math.round(sunHour)));
   const matchedHour = matchedDay?.hours.find((h) => h.hourNum === roundedH);
   const cloudPct = matchedHour ? matchedHour.cloudCoverPct : null;
   const hourTempC = matchedHour ? matchedHour.tempC : resortWeather?.summit.tempC ?? null;
+  const hourUv = matchedHour ? matchedHour.uvIndex : null;
+  const uvMeta = hourUv !== null ? formatUvMeta(hourUv) : null;
 
   const advice = getSolarSkiAdvice({
     altitudeDeg: solar.altitudeDeg,
     cloudCoverPct: cloudPct,
     tempC: hourTempC,
+    uvIndex: hourUv,
     hour: sunHour,
   });
 
@@ -109,6 +113,11 @@ export function SunControlBar() {
           {cloudPct !== null && (
             <span className="sun-cloud-pill">
               <Cloud size={11} /> 云量 {cloudPct}%
+            </span>
+          )}
+          {hourUv !== null && uvMeta && solar.altitudeDeg > 0 && (
+            <span className={`sun-uv-pill is-${uvMeta.tone}`}>
+              UV {hourUv.toFixed(1)} · {uvMeta.label}
             </span>
           )}
         </div>

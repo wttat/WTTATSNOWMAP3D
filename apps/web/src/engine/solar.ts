@@ -158,16 +158,23 @@ export function getSolarSkiAdvice(params: {
   altitudeDeg: number;
   cloudCoverPct?: number | null;
   tempC?: number | null;
+  uvIndex?: number | null;
   hour: number;
 }): { tone: 'sun' | 'warn' | 'night' | 'info'; text: string } {
-  const { altitudeDeg, cloudCoverPct, tempC, hour } = params;
+  const { altitudeDeg, cloudCoverPct, tempC, uvIndex, hour } = params;
   if (altitudeDeg <= -1) {
     return { tone: 'night', text: '太阳已落山 · 夜场灯光与星空氛围' };
+  }
+  if (typeof uvIndex === 'number' && uvIndex >= 6) {
+    return {
+      tone: 'warn',
+      text: `紫外线强（UV ${uvIndex.toFixed(1)}）叠加雪面反光 · 建议墨片雪镜与高倍防晒`,
+    };
   }
   if (typeof cloudCoverPct === 'number' && cloudCoverPct >= 75) {
     return {
       tone: 'warn',
-      text: `云量 ${Math.round(cloudCoverPct)}% · 易出现平光，建议换增光/低透光雪镜`,
+      text: `云量 ${Math.round(cloudCoverPct)}% · 易出现平光，建议换增光/高透光雪镜`,
     };
   }
   if (
@@ -179,7 +186,11 @@ export function getSolarSkiAdvice(params: {
     return { tone: 'warn', text: '午后强日照升温 · 阳坡雪面易变软，优先滑阴坡' };
   }
   if (typeof cloudCoverPct === 'number' && cloudCoverPct < 35) {
-    return { tone: 'sun', text: `晴空直射（云量 ${Math.round(cloudCoverPct)}%）· 阳坡暖和、注意防晒护目` };
+    const uvNote = typeof uvIndex === 'number' && uvIndex >= 2 ? ` · UV ${uvIndex.toFixed(1)}` : '';
+    return {
+      tone: 'sun',
+      text: `晴空直射（云量 ${Math.round(cloudCoverPct)}%${uvNote}）· 阳坡暖和、注意防晒护目`,
+    };
   }
   if (typeof cloudCoverPct === 'number') {
     return { tone: 'info', text: `多云间晴（云量 ${Math.round(cloudCoverPct)}%）· 光影柔和舒适` };

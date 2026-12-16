@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   formatDayLabel,
+  formatUvMeta,
   kmhToBeaufort,
   parseElevationSnapshot,
   windDegToCompassZh,
@@ -50,6 +51,7 @@ describe('Open-Meteo weather helpers', () => {
           wind_speed_10m: [18, 12, 26],
           wind_gusts_10m: [47, 21, 52],
           wind_direction_10m: [315, 270, 300],
+          uv_index: [1.4, 4.8, 6.7],
         },
         daily: {
           time: ['2026-12-16', '2026-12-17'],
@@ -59,6 +61,7 @@ describe('Open-Meteo weather helpers', () => {
           snowfall_sum: [4.24, 0],
           wind_gusts_10m_max: [48.6, 22.1],
           wind_direction_10m_dominant: [315, 270],
+          uv_index_max: [4.8, 6.7],
         },
       },
       2100
@@ -70,6 +73,14 @@ describe('Open-Meteo weather helpers', () => {
     expect(snap.daily[0].hours).toHaveLength(2);
     expect(snap.daily[0].hours[0].hourLabel).toBe('09:00');
     expect(snap.daily[0].hours[0].snowfallCm).toBe(0.6);
+    expect(snap.daily[0].hours[0].uvIndex).toBe(1.4);
+    expect(snap.daily[0].hours[1].uvIndex).toBe(4.8);
+    expect(snap.daily[0].uvIndexMax).toBe(4.8);
+    expect(snap.daily[1].uvIndexMax).toBe(6.7);
+    expect(formatUvMeta(1.4)).toEqual({ label: '低', tone: 'low' });
+    expect(formatUvMeta(4.8)).toEqual({ label: '中等', tone: 'mod' });
+    expect(formatUvMeta(6.7)).toEqual({ label: '强', tone: 'high' });
+    expect(formatUvMeta(9.2)).toEqual({ label: '很强', tone: 'extreme' });
     expect(snap.daily[0].hours[0].isHighWind).toBe(true);
     expect(snap.daily[0].hours[1].isHighWind).toBe(false);
     expect(snap.daily[1].hours).toHaveLength(1);
