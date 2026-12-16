@@ -108,15 +108,18 @@ export function SunControlBar() {
           <Sun size={16} className="sun-ic" />
           <strong className="sun-clock">{formatHourHHMM(sunHour)}</strong>
           <span className="sun-alt">
-            仰角 {solar.altitudeDeg > 0 ? `${solar.altitudeDeg}°` : '地平线下'}
+            {solar.altitudeDeg > 0 ? `仰角 ${solar.altitudeDeg.toFixed(1)}°` : '地平线下'}
           </span>
           {cloudPct !== null && (
             <span className="sun-cloud-pill">
               <Cloud size={11} /> 云量 {cloudPct}%
             </span>
           )}
-          {hourUv !== null && uvMeta && solar.altitudeDeg > 0 && (
-            <span className={`sun-uv-pill is-${uvMeta.tone}`}>
+          {hourUv !== null && uvMeta && (
+            <span
+              className={`sun-uv-pill is-${solar.altitudeDeg > 0 ? uvMeta.tone : 'low'}`}
+              style={{ visibility: solar.altitudeDeg > 0 ? 'visible' : 'hidden' }}
+            >
               UV {hourUv.toFixed(1)} · {uvMeta.label}
             </span>
           )}

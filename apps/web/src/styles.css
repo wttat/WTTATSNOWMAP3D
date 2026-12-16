@@ -1809,12 +1809,19 @@ body,
 .sun-uv-pill {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 3px;
   padding: 2px 7px;
   border-radius: 999px;
   font-size: 10px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.sun-uv-pill {
+  width: 78px;
 }
 
 .wx-uv-pill.is-low,
@@ -1883,7 +1890,7 @@ body,
 
 .sun-head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
 }
@@ -1891,8 +1898,9 @@ body,
 .sun-time-group {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   flex-wrap: wrap;
+  min-width: 0;
 }
 
 .sun-ic {
@@ -1901,28 +1909,38 @@ body,
 }
 
 .sun-clock {
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   color: #ffffff;
+  width: 46px;
+  flex-shrink: 0;
 }
 
 .sun-alt {
   font-size: 11px;
   color: #cbd5e1;
   font-variant-numeric: tabular-nums;
+  width: 62px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .sun-cloud-pill {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 3px;
-  padding: 2px 7px;
+  padding: 2px 6px;
+  width: 72px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.12);
   color: #e2e8f0;
   font-size: 10px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .sun-actions {
