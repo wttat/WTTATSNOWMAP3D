@@ -75,7 +75,7 @@ export class LabelOverlayManager {
       if (!seg || seg.points.length === 0) continue;
       const midPt = seg.points[Math.floor(seg.points.length * 0.45)];
       const meta = DIFFICULTY_META[run.difficulty] ?? DIFFICULTY_META.intermediate;
-      const subtext = `${run.metrics.avgSlopeDeg}°`;
+      const subtext = `${run.metrics.maxSlopeDeg}°`;
       const el = this.createPill(run.nameZh, subtext, meta.hex, 'run', () => this.onSelectRun(run.id));
       frag.appendChild(el);
       this.items.push({
