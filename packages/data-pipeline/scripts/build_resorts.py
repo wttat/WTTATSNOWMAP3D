@@ -396,7 +396,9 @@ def export_terrain_glb(field: TerrainField, out_path: Path) -> None:
     pos_bytes = pad4(positions.astype("<f4").tobytes())
     norm_bytes = pad4(normals.astype("<f4").tobytes())
     uv_bytes = pad4(uvs.astype("<f4").tobytes())
-    idx_bytes = pad4(indices.astype("<u4").tobytes())
+    use_u16 = int(positions.shape[0]) <= 65535
+    idx_bytes = pad4(indices.astype("<u2" if use_u16 else "<u4").tobytes())
+    idx_comp_type = 5123 if use_u16 else 5125
 
     bin_blob = pos_bytes + norm_bytes + uv_bytes + idx_bytes
     off_pos = 0
@@ -442,7 +444,7 @@ def export_terrain_glb(field: TerrainField, out_path: Path) -> None:
             },
             {"bufferView": 1, "componentType": 5126, "count": int(normals.shape[0]), "type": "VEC3"},
             {"bufferView": 2, "componentType": 5126, "count": int(uvs.shape[0]), "type": "VEC2"},
-            {"bufferView": 3, "componentType": 5125, "count": int(indices.shape[0]), "type": "SCALAR"},
+            {"bufferView": 3, "componentType": idx_comp_type, "count": int(indices.shape[0]), "type": "SCALAR"},
         ],
     }
 
@@ -1031,8 +1033,15 @@ def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
     half_d = half_ext
     vex = float(overrides.get("verticalExaggeration", 1.22))
 
-    print(f"[build:{slug}] UTM {utm_zone}N · Sampling AWS Terrarium DEM ({half_w*2:.0f}m x {half_d*2:.0f}m)...", flush=True)
-    elev_grid = sample_dem_grid(origin_e, origin_n, half_w, half_d, size=GRID_SIZE, blur_sigma=0.85, utm_zone=utm_zone)
+    # Use denser 251x251 mesh (65,009 verts incl. skirt — fits uint16 indices cleanly!) on mega-resorts (>6.5km)
+    mesh_grid_size = 251 if (half_ext * 2.0) > 6500.0 else GRID_SIZE
+    mesh_blur = 0.55 if mesh_grid_size > GRID_SIZE else 0.85
+    print(
+        f"[build:{slug}] UTM {utm_zone}N · Sampling AWS Terrarium DEM "
+        f"({half_w*2:.0f}m x {half_d*2:.0f}m, {mesh_grid_size}x{mesh_grid_size} grid)...",
+        flush=True,
+    )
+    elev_grid = sample_dem_grid(origin_e, origin_n, half_w, half_d, size=mesh_grid_size, blur_sigma=mesh_blur, utm_zone=utm_zone)
     base_elev = float(np.percentile(elev_grid, 1))
     field = TerrainField(origin_e, origin_n, half_w, half_d, elev_grid, base_elev, vex, utm_zone=utm_zone)
 
@@ -1283,10 +1292,10 @@ def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
     cam_x = math.sin(az) * math.cos(el) * cam_dist
     cam_z = -math.cos(az) * math.cos(el) * cam_dist  # Look from North/base uphill toward South summit!
     # Wait: verify whether summit is South or North and always frame uphill!
-    north_mean = float(elev_grid[: GRID_SIZE // 3, :].mean())
-    south_mean = float(elev_grid[2 * GRID_SIZE // 3 :, :].mean())
-    east_mean = float(elev_grid[:, 2 * GRID_SIZE // 3 :].mean())
-    west_mean = float(elev_grid[:, : GRID_SIZE // 3].mean())
+    north_mean = float(elev_grid[: mesh_grid_size // 3, :].mean())
+    south_mean = float(elev_grid[2 * mesh_grid_size // 3 :, :].mean())
+    east_mean = float(elev_grid[:, 2 * mesh_grid_size // 3 :].mean())
+    west_mean = float(elev_grid[:, : mesh_grid_size // 3].mean())
     # Put default camera on the LOWER side looking UPHILL toward the summit!
     slope_vec_x = east_mean - west_mean
     slope_vec_z = south_mean - north_mean
@@ -1297,9 +1306,9 @@ def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
 
     # Summit point for summit preset camera
     max_idx = int(np.argmax(elev_grid))
-    sj, si = divmod(max_idx, GRID_SIZE)
-    sx = -half_w + (si / (GRID_SIZE - 1)) * 2.0 * half_w
-    sz = -half_d + (sj / (GRID_SIZE - 1)) * 2.0 * half_d
+    sj, si = divmod(max_idx, mesh_grid_size)
+    sx = -half_w + (si / (mesh_grid_size - 1)) * 2.0 * half_w
+    sz = -half_d + (sj / (mesh_grid_size - 1)) * 2.0 * half_d
     sy = field.elev_to_y(float(elev_grid[sj, si]))
 
     resort_json = {

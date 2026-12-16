@@ -10,6 +10,11 @@ export class TerrainLayer {
   private winterTex: THREE.Texture | null = null;
   private slopeTex: THREE.Texture | null = null;
   private satelliteTex: THREE.Texture | null = null;
+  private satelliteUrl: string | null = null;
+  private satelliteLoading = false;
+  private activeMode: TerrainLayerMode = 'winter';
+  private activeNight = false;
+  private maxAnisotropy = 4;
   private heightGrid: {
     size: number;
     minX: number;
@@ -67,7 +72,7 @@ export class TerrainLayer {
       return this.loader.parseAsync(buf, '');
     };
 
-    const [gltf, winterTex, slopeTex, satTex] = await Promise.all([
+    const [gltf, winterTex, slopeTex] = await Promise.all([
       loadGlb(),
       this.loadTextureWithProgress(
         albedoUrl,
@@ -79,13 +84,6 @@ export class TerrainLayer {
         expectedSizes?.['slope.webp'] ?? 230_000,
         onFileProgress ? (l, t) => onFileProgress('slope.webp', l, t) : undefined
       ),
-      satelliteUrl
-        ? this.loadTextureWithProgress(
-            satelliteUrl,
-            expectedSizes?.['satellite.webp'] ?? 600_000,
-            onFileProgress ? (l, t) => onFileProgress('satellite.webp', l, t) : undefined
-          ).catch(() => null)
-        : Promise.resolve(null),
     ]);
 
     // Guard against rapid resort switching race: discard superseded assets without mutating active scene
@@ -97,25 +95,23 @@ export class TerrainLayer {
       });
       winterTex.dispose();
       slopeTex.dispose();
-      satTex?.dispose();
       return false;
     }
 
     this.clearCurrent();
 
-    const aniso = Math.min(4, maxAnisotropy);
-    for (const tex of [winterTex, slopeTex, satTex]) {
-      if (!tex) continue;
+    this.maxAnisotropy = Math.min(4, maxAnisotropy);
+    this.satelliteUrl = satelliteUrl;
+    for (const tex of [winterTex, slopeTex]) {
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.flipY = false; // glTF UV v=0 is North (top row of texture)
-      tex.anisotropy = aniso;
+      tex.anisotropy = this.maxAnisotropy;
       tex.wrapS = THREE.ClampToEdgeWrapping;
       tex.wrapT = THREE.ClampToEdgeWrapping;
     }
 
     this.winterTex = winterTex;
     this.slopeTex = slopeTex;
-    this.satelliteTex = satTex;
 
     const mat = new THREE.MeshStandardMaterial({
       map: winterTex,
@@ -141,8 +137,9 @@ export class TerrainLayer {
   }
 
   /**
-   * Extract the regular top-surface heightfield (193x193) directly from terrain.glb
-   * so trail ribbons can sample exact terrain surface Y at left/center/right edges in O(1).
+   * Extract the regular top-surface heightfield (N x N, e.g. 193x193 or 251x251)
+   * directly from terrain.glb so trail ribbons sample exact terrain surface Y in O(1).
+   * Total vertices with 4-edge pedestal skirt = N*N + 8*N = (N + 4)^2 - 16.
    */
   private extractHeightGrid(geometry: THREE.BufferGeometry): void {
     const pos = geometry.getAttribute('position');
@@ -150,7 +147,9 @@ export class TerrainLayer {
       this.heightGrid = null;
       return;
     }
-    const gridN = 193;
+    const inferredN = Math.round(Math.sqrt(pos.count + 16)) - 4;
+    const gridN =
+      inferredN >= 32 && inferredN * inferredN + 8 * inferredN === pos.count ? inferredN : 193;
     const expectedTopVerts = gridN * gridN;
     if (pos.count < expectedTopVerts) {
       this.heightGrid = null;
@@ -197,9 +196,16 @@ export class TerrainLayer {
   }
 
   public setMode(mode: TerrainLayerMode, nightMode: boolean): void {
+    this.activeMode = mode;
+    this.activeNight = nightMode;
     if (!this.material) return;
-    if (mode === 'satellite' && this.satelliteTex) {
-      this.material.map = this.satelliteTex;
+    if (mode === 'satellite') {
+      if (this.satelliteTex) {
+        this.material.map = this.satelliteTex;
+      } else {
+        this.material.map = this.winterTex;
+        this.ensureSatelliteTextureLoaded();
+      }
     } else if (mode === 'slope') {
       this.material.map = this.slopeTex;
     } else {
@@ -213,6 +219,41 @@ export class TerrainLayer {
       this.material.roughness = mode === 'slope' ? 0.94 : 0.88;
     }
     this.material.needsUpdate = true;
+  }
+
+  /**
+   * Lazy-load 4096x4096 satellite.webp on demand when user switches to '实景' mode
+   * so default '雪山' initial loads stay lightweight and instant on mobile networks.
+   */
+  private ensureSatelliteTextureLoaded(): void {
+    if (this.satelliteTex || this.satelliteLoading || !this.satelliteUrl) return;
+    const url = this.satelliteUrl;
+    const token = this.loadToken;
+    this.satelliteLoading = true;
+
+    this.texLoader
+      .loadAsync(url)
+      .then((tex) => {
+        if (token !== this.loadToken || !this.material) {
+          tex.dispose();
+          return;
+        }
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.flipY = false;
+        tex.anisotropy = this.maxAnisotropy;
+        tex.wrapS = THREE.ClampToEdgeWrapping;
+        tex.wrapT = THREE.ClampToEdgeWrapping;
+        this.satelliteTex = tex;
+        this.satelliteLoading = false;
+        if (this.activeMode === 'satellite') {
+          this.setMode('satellite', this.activeNight);
+        }
+      })
+      .catch(() => {
+        if (token === this.loadToken) {
+          this.satelliteLoading = false;
+        }
+      });
   }
 
   private clearCurrent(): void {
@@ -231,6 +272,8 @@ export class TerrainLayer {
     this.winterTex = null;
     this.slopeTex = null;
     this.satelliteTex = null;
+    this.satelliteUrl = null;
+    this.satelliteLoading = false;
     this.heightGrid = null;
   }
 

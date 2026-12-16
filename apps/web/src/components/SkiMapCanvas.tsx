@@ -86,7 +86,6 @@ export function SkiMapCanvas() {
           'terrain.glb': mEntry?.files?.['terrain.glb']?.bytes ?? 2_150_000,
           'albedo.webp': mEntry?.files?.['albedo.webp']?.bytes ?? 60_000,
           'slope.webp': mEntry?.files?.['slope.webp']?.bytes ?? 230_000,
-          'satellite.webp': mEntry?.files?.['satellite.webp']?.bytes ?? 600_000,
         };
 
         const tracker = createByteProgressTracker(expectedSizes, (percent, loadedBytes, totalBytes, stage) => {
