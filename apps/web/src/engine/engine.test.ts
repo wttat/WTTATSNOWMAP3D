@@ -10,6 +10,7 @@ import { LiftLayer } from './LiftLayer';
 import { pickFeatureAtScreenPoint } from './PickingService';
 import { latLonToLocalScene, latLonToUtm } from './projection';
 import { computeCompassRotationDeg } from './SceneManager';
+import { SpotLayer } from './SpotLayer';
 import { TrailLayer } from './TrailLayer';
 import type { ResortData, SkiLift, SkiRun } from '../types/resort';
 
@@ -332,6 +333,72 @@ describe('downhill POV camera math for profile scrubbing', () => {
     // Lookahead must still point straight North (-Z), NOT east (+X) toward the 2000m branch
     expect(Math.abs(beforeSeam.target[0] - beforeSeam.position[0])).toBeLessThan(1);
     expect(beforeSeam.target[2]).toBeLessThan(beforeSeam.position[2]);
+  });
+});
+
+describe('grooming patterns, terrain parks, halfpipes & lift mid-stations', () => {
+  it('renders fewer triangles for dashed backcountry & mogul runs than solid groomed runs, and builds halfpipe 3D spots', () => {
+    const pts: [number, number, number, number, number, number][] = Array.from({ length: 16 }, (_, i) => [
+      0,
+      500 - i * 4,
+      i * 12,
+      2000 - i * 4,
+      18,
+      i * 12,
+    ]);
+    const makeRun = (id: string, extra: Partial<SkiRun>): SkiRun => ({
+      id,
+      code: id,
+      nameZh: id,
+      nameEn: id,
+      difficulty: 'advanced',
+      difficultyCn: '高级道',
+      isLit: false,
+      metrics: {
+        length3dM: 180,
+        horizLengthM: 180,
+        verticalDropM: 60,
+        maxElevM: 2000,
+        minElevM: 1940,
+        avgSlopeDeg: 18,
+        avgSlopePct: 32,
+        maxSlopeDeg: 20,
+        maxSlopePct: 36,
+      },
+      servedByLiftIds: [],
+      segments: [{ difficulty: 'advanced', points: pts }],
+      profile: [],
+      ...extra,
+    });
+
+    const trails = new TrailLayer();
+    trails.setRuns(
+      [
+        makeRun('solid', { grooming: 'classic' }),
+        makeRun('bc', { grooming: 'backcountry' }),
+        makeRun('mogul', { grooming: 'mogul' }),
+        makeRun('park', { isPark: true }),
+      ],
+      'difficulty'
+    );
+
+    const solidMesh = (trails.group.getObjectByName('run_solid') as THREE.Group).children[1] as THREE.Mesh;
+    const bcMesh = (trails.group.getObjectByName('run_bc') as THREE.Group).children[1] as THREE.Mesh;
+    const mogulMesh = (trails.group.getObjectByName('run_mogul') as THREE.Group).children[1] as THREE.Mesh;
+
+    const solidIdxCount = solidMesh.geometry.getIndex()!.count;
+    const bcIdxCount = bcMesh.geometry.getIndex()!.count;
+    const mogulIdxCount = mogulMesh.geometry.getIndex()!.count;
+
+    expect(bcIdxCount).toBeLessThan(solidIdxCount);
+    expect(mogulIdxCount).toBeLessThan(solidIdxCount);
+    trails.dispose();
+
+    const spots = new SpotLayer();
+    spots.setSpots([{ id: 'hp1', kind: 'halfpipe', nameZh: 'U型池', pos: [10, 200, -30], elevM: 1800 }]);
+    expect(spots.group.children).toHaveLength(1);
+    spots.dispose();
+    expect(spots.group.children).toHaveLength(0);
   });
 });
 

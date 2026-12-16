@@ -2109,6 +2109,180 @@ body,
   color: #c7d2fe;
 }
 
+/* Grooming, Terrain Park, Halfpipe & Lift Mid-Station UI Styles */
+.park-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(249, 115, 22, 0.16);
+  color: #ea580c;
+}
+
+.groom-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.groom-badge.is-bc {
+  background: rgba(99, 102, 241, 0.16);
+  color: #4f46e5;
+}
+
+.groom-badge.is-mogul {
+  background: rgba(245, 158, 11, 0.18);
+  color: #b45309;
+}
+
+.groom-badge.is-classic {
+  background: rgba(14, 165, 233, 0.14);
+  color: #0284c7;
+}
+
+.app-shell[data-theme='night'] .groom-badge.is-bc {
+  background: rgba(129, 140, 248, 0.24);
+  color: #c7d2fe;
+}
+
+.app-shell[data-theme='night'] .groom-badge.is-mogul {
+  background: rgba(251, 191, 36, 0.24);
+  color: #fde68a;
+}
+
+.app-shell[data-theme='night'] .groom-badge.is-classic {
+  background: rgba(56, 189, 248, 0.22);
+  color: #bae6fd;
+}
+
+.app-shell[data-theme='night'] .park-badge {
+  background: rgba(251, 146, 60, 0.24);
+  color: #fed7aa;
+}
+
+.station-route {
+  margin-top: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11px;
+}
+
+.station-stop-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.station-stop {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  color: var(--text-primary);
+}
+
+.station-stop.is-mid {
+  background: rgba(254, 243, 199, 0.78);
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
+.app-shell[data-theme='night'] .station-stop {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.15);
+}
+
+.app-shell[data-theme='night'] .station-stop.is-mid {
+  background: rgba(245, 158, 11, 0.22);
+  border-color: rgba(251, 191, 36, 0.42);
+}
+
+.station-role {
+  font-size: 10px;
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.station-name {
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.station-elev {
+  font-size: 10px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.map-label.spot {
+  background: rgba(234, 88, 12, 0.9);
+  border-color: rgba(254, 215, 170, 0.55);
+}
+
+.map-label.mid-station {
+  background: rgba(180, 83, 9, 0.88);
+  border-color: rgba(253, 230, 138, 0.5);
+}
+
+.dir-tag {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  vertical-align: middle;
+}
+
+.dir-tag.is-park {
+  background: rgba(249, 115, 22, 0.16);
+  color: #ea580c;
+}
+
+.dir-tag.is-bc {
+  background: rgba(99, 102, 241, 0.16);
+  color: #4f46e5;
+}
+
+.dir-tag.is-mogul {
+  background: rgba(245, 158, 11, 0.18);
+  color: #b45309;
+}
+
+.dir-tag.is-mid {
+  background: rgba(245, 158, 11, 0.2);
+  color: #b45309;
+}
+
+.legend-line {
+  width: 24px;
+  height: 0;
+  border-top: 3px solid #2563eb;
+  flex-shrink: 0;
+}
+
+.legend-line.is-dashed {
+  border-top-style: dashed;
+  border-top-color: #4f46e5;
+}
+
+.legend-line.is-mogul {
+  border-top-style: dotted;
+  border-top-width: 4px;
+  border-top-color: #d97706;
+}
+
 /* WWDC Liquid Glass Accessibility Adaptations */
 @media (prefers-reduced-transparency: reduce) {
   .lg-surface {

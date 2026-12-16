@@ -15,6 +15,8 @@ export type ResortId =
 
 export type DifficultyLevel = 'novice' | 'easy' | 'intermediate' | 'advanced' | 'expert';
 
+export type RunGrooming = 'classic' | 'backcountry' | 'mogul';
+
 export type LiftType = 'gondola' | 'chair_lift' | 'mixed_lift' | 'magic_carpet' | string;
 
 export type TrailColorMode = 'difficulty' | 'slope';
@@ -99,6 +101,9 @@ export interface SkiRun {
   difficulty: DifficultyLevel;
   difficultyCn: string;
   isLit: boolean;
+  grooming?: RunGrooming;
+  isPark?: boolean;
+  isConnection?: boolean;
   metrics: RunMetrics;
   servedByLiftIds: string[];
   segments: RunSegment[];
@@ -109,6 +114,25 @@ export interface LiftStation {
   pos: [number, number, number];
   elevM: number;
   dir: [number, number];
+  name?: string;
+  entry?: boolean;
+  exit?: boolean;
+}
+
+export interface LiftMidStation {
+  pos: [number, number, number];
+  elevM: number;
+  name?: string;
+  entry?: boolean;
+  exit?: boolean;
+}
+
+export interface ResortSpot {
+  id: string;
+  kind: 'halfpipe';
+  nameZh: string;
+  pos: [number, number, number];
+  elevM: number;
 }
 
 export interface LiftPylon {
@@ -137,6 +161,7 @@ export interface SkiLift {
   servesRunIds: string[];
   bottomStation: LiftStation;
   topStation: LiftStation;
+  midStations?: LiftMidStation[];
   pylons: LiftPylon[];
   cableUp: [number, number, number][];
   cableDown: [number, number, number][];
@@ -148,6 +173,7 @@ export interface ResortData {
   nameEn: string;
   tagline: string;
   region: string;
+  spots?: ResortSpot[];
   version: string;
   bounds: {
     minElevM: number;

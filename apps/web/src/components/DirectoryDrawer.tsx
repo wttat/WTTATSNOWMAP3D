@@ -20,9 +20,21 @@ export function DirectoryDrawer() {
   const filteredRuns = useMemo(() => {
     if (!resortData) return [];
     const q = query.trim().toLowerCase();
-    const list = resortData.runs.filter(
-      (r) => !q || r.nameZh.toLowerCase().includes(q) || r.nameEn.toLowerCase().includes(q) || r.code.toLowerCase().includes(q)
-    );
+    const list = resortData.runs.filter((r) => {
+      if (!q) return true;
+      const tags = [
+        r.isPark ? '公园 地形公园 park' : '',
+        r.grooming === 'backcountry' ? '野雪 道外 backcountry' : '',
+        r.grooming === 'mogul' ? '蘑菇 mogul' : '',
+        r.grooming === 'classic' ? '压雪' : '',
+      ].join(' ');
+      return (
+        r.nameZh.toLowerCase().includes(q) ||
+        r.nameEn.toLowerCase().includes(q) ||
+        r.code.toLowerCase().includes(q) ||
+        tags.includes(q)
+      );
+    });
     return [...list].sort((a, b) => {
       if (sortBy === 'length') return b.metrics.length3dM - a.metrics.length3dM;
       if (sortBy === 'maxSlope') return b.metrics.maxSlopeDeg - a.metrics.maxSlopeDeg;
@@ -36,9 +48,21 @@ export function DirectoryDrawer() {
   const filteredLifts = useMemo(() => {
     if (!resortData) return [];
     const q = query.trim().toLowerCase();
-    return resortData.lifts.filter(
-      (l) => !q || l.nameZh.toLowerCase().includes(q) || l.nameEn.toLowerCase().includes(q)
-    );
+    return resortData.lifts.filter((l) => {
+      if (!q) return true;
+      const stationNames = [
+        l.bottomStation.name ?? '',
+        l.topStation.name ?? '',
+        ...(l.midStations?.map((m) => m.name ?? '中站 中转站') ?? []),
+      ]
+        .join(' ')
+        .toLowerCase();
+      return (
+        l.nameZh.toLowerCase().includes(q) ||
+        l.nameEn.toLowerCase().includes(q) ||
+        stationNames.includes(q)
+      );
+    });
   }, [resortData, query]);
 
   if (!open || !resortData) return null;
@@ -119,10 +143,16 @@ export function DirectoryDrawer() {
                     className="dir-item"
                     onClick={() => selectRun(run.id)}
                   >
-                    <span className="dir-dot" style={{ backgroundColor: meta.hex }} />
+                    <span
+                      className="dir-dot"
+                      style={{ backgroundColor: run.isPark ? '#f97316' : meta.hex }}
+                    />
                     <div className="dir-main">
                       <div className="dir-name">
                         {run.nameZh}
+                        {run.isPark && <span className="dir-tag is-park">公园</span>}
+                        {run.grooming === 'backcountry' && <span className="dir-tag is-bc">野雪</span>}
+                        {run.grooming === 'mogul' && <span className="dir-tag is-mogul">蘑菇</span>}
                         {run.isLit && <Moon size={12} className="lit-inline" />}
                       </div>
                       <div className="dir-meta">
@@ -155,9 +185,17 @@ export function DirectoryDrawer() {
                       <LiftTypeIcon type={lift.type} size={14} />
                     </span>
                     <div className="dir-main">
-                      <div className="dir-name">{lift.nameZh}</div>
+                      <div className="dir-name">
+                        {lift.nameZh}
+                        {lift.midStations && lift.midStations.length > 0 && (
+                          <span className="dir-tag is-mid">含中站</span>
+                        )}
+                      </div>
                       <div className="dir-meta">
                         {meta.label} · 爬升 +{lift.metrics.verticalRiseM}m · 可达 {lift.servesRunIds.length} 道
+                        {lift.bottomStation.name || lift.topStation.name
+                          ? ` · ${lift.bottomStation.name ?? '底站'} → ${lift.topStation.name ?? '顶站'}`
+                          : ''}
                       </div>
                     </div>
                     <span className="dir-right">{lift.metrics.length3dM}m</span>

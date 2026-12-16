@@ -19,6 +19,7 @@ import {
   computeSolarPosition,
   type DaySunSchedule,
 } from './solar';
+import { SpotLayer } from './SpotLayer';
 import { SunLayer } from './SunLayer';
 import { TerrainLayer } from './TerrainLayer';
 import { TrailLayer } from './TrailLayer';
@@ -70,6 +71,7 @@ export class SceneManager {
   private terrainLayer = new TerrainLayer();
   private trailLayer = new TrailLayer();
   private liftLayer = new LiftLayer();
+  private spotLayer = new SpotLayer();
   private sunLayer = new SunLayer();
   private labelOverlay: LabelOverlayManager;
   private compassDialEl: HTMLElement | null = null;
@@ -201,6 +203,7 @@ export class SceneManager {
       this.terrainLayer.group,
       this.trailLayer.group,
       this.liftLayer.group,
+      this.spotLayer.group,
       this.sunLayer.group
     );
 
@@ -295,6 +298,7 @@ export class SceneManager {
     this.trailLayer.setRuns(resort.runs, options.trailColorMode, sampler);
     this.liftLayer.setLifts(resort.lifts);
     this.liftLayer.setAnimate(options.animateLifts);
+    this.spotLayer.setSpots(resort.spots, sampler);
     this.labelOverlay.setResort(resort);
     this.labelOverlay.setFilter('all');
     this.labelOverlay.setSelection(null, null);
@@ -990,6 +994,7 @@ export class SceneManager {
 
     this.labelOverlay.dispose();
     this.sunLayer.dispose();
+    this.spotLayer.dispose();
     this.terrainLayer.dispose();
     this.trailLayer.dispose();
     this.liftLayer.dispose();

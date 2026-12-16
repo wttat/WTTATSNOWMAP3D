@@ -76,6 +76,17 @@ export function DetailBottomSheet() {
                 >
                   {selectedRun.difficultyCn}
                 </span>
+                {selectedRun.isPark && <span className="park-badge">地形公园</span>}
+                {selectedRun.grooming === 'backcountry' && (
+                  <span className="groom-badge is-bc">野雪·道外</span>
+                )}
+                {selectedRun.grooming === 'mogul' && (
+                  <span className="groom-badge is-mogul">蘑菇道</span>
+                )}
+                {selectedRun.grooming === 'classic' && !selectedRun.isPark && (
+                  <span className="groom-badge is-classic">压雪道</span>
+                )}
+                {selectedRun.isConnection && <span className="seg-badge">连接道</span>}
                 {selectedRun.isLit && (
                   <span className="lit-badge">
                     <Moon size={11} /> 夜场灯光
@@ -261,10 +272,50 @@ export function DetailBottomSheet() {
             </div>
           </div>
 
-          <div className="elev-bar">
-            <span>下站 {selectedLift.bottomStation.elevM}m</span>
+          <div className="station-route">
+            <div className="station-stop">
+              <span className="station-role">底站</span>
+              <strong className="station-name">
+                {selectedLift.bottomStation.name ?? `${selectedLift.bottomStation.elevM}m`}
+              </strong>
+              {selectedLift.bottomStation.name && (
+                <span className="station-elev">{selectedLift.bottomStation.elevM}m</span>
+              )}
+            </div>
+
+            {selectedLift.midStations?.map((mid, idx) => {
+              const modeLabel =
+                mid.entry && mid.exit
+                  ? '可上下客'
+                  : mid.entry
+                    ? '仅上客'
+                    : mid.exit
+                      ? '仅下客'
+                      : null;
+              return (
+                <div key={idx} className="station-stop-wrap">
+                  <span className="elev-arrow">↗</span>
+                  <div className="station-stop is-mid">
+                    <span className="station-role">中转站</span>
+                    <strong className="station-name">{mid.name ?? '中站'}</strong>
+                    <span className="station-elev">
+                      {mid.elevM}m{modeLabel ? ` · ${modeLabel}` : ''}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+
             <span className="elev-arrow">↗</span>
-            <span>上站 {selectedLift.topStation.elevM}m</span>
+            <div className="station-stop">
+              <span className="station-role">顶站</span>
+              <strong className="station-name">
+                {selectedLift.topStation.name ?? `${selectedLift.topStation.elevM}m`}
+              </strong>
+              {selectedLift.topStation.name && (
+                <span className="station-elev">{selectedLift.topStation.elevM}m</span>
+              )}
+            </div>
           </div>
 
           {selectedLift.servesRunIds.length > 0 && (

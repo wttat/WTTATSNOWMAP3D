@@ -746,7 +746,7 @@ def is_downhill_run(feat: dict[str, Any]) -> bool:
     uses = (feat.get("properties") or {}).get("uses") or []
     if not uses:
         return True
-    return "downhill" in uses or "playground" in uses or "snowpark" in uses
+    return any(u in ("downhill", "playground", "snowpark", "snow_park", "connection") for u in uses)
 
 
 def build_lift_3d(
@@ -756,6 +756,7 @@ def build_lift_3d(
     field: TerrainField,
     overrides: dict[str, Any],
     unnamed_counters: dict[str, int],
+    lift_spots: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any] | None:
     props = feat["properties"]
     raw_name = props.get("name")
@@ -893,8 +894,75 @@ def build_lift_3d(
                 cable_up.append([round(cx + perp_x * cable_sep, 1), round(cy, 1), round(cz + perp_z * cable_sep, 1)])
                 cable_down.append([round(cx - perp_x * cable_sep, 1), round(cy, 1), round(cz - perp_z * cable_sep, 1)])
 
+    # Attach real station names, entry/exit tags, and mid-stations from OpenSkiData spots
+    bottom_station: dict[str, Any] = {
+        "pos": [round(p_bot[0], 1), round(field.elev_to_y(e_bot), 1), round(p_bot[1], 1)],
+        "elevM": round(e_bot),
+        "dir": [round(dir_x, 4), round(dir_z, 4)],
+    }
+    top_station: dict[str, Any] = {
+        "pos": [round(p_top[0], 1), round(field.elev_to_y(e_top), 1), round(p_top[1], 1)],
+        "elevM": round(e_top),
+        "dir": [round(dir_x, 4), round(dir_z, 4)],
+    }
+    mid_stations: list[dict[str, Any]] = []
+
+    if lift_spots:
+        for sp in lift_spots:
+            sp_props = sp.get("properties") or {}
+            pos_kind = sp_props.get("position")
+            sp_name = (sp_props.get("name") or "").strip() or None
+            entry_val = sp_props.get("entry")
+            exit_val = sp_props.get("exit")
+
+            if pos_kind == "bottom":
+                if sp_name and not bottom_station.get("name"):
+                    bottom_station["name"] = sp_name
+                if isinstance(entry_val, bool):
+                    bottom_station["entry"] = entry_val
+                if isinstance(exit_val, bool):
+                    bottom_station["exit"] = exit_val
+            elif pos_kind == "top":
+                if sp_name and not top_station.get("name"):
+                    top_station["name"] = sp_name
+                if isinstance(entry_val, bool):
+                    top_station["entry"] = entry_val
+                if isinstance(exit_val, bool):
+                    top_station["exit"] = exit_val
+            elif pos_kind == "mid":
+                coords = (sp.get("geometry") or {}).get("coordinates") or []
+                if len(coords) >= 2 and isinstance(coords[0], (int, float)):
+                    mx, mz = field.lonlat_to_local_xz(float(coords[0]), float(coords[1]))
+                    me = field.sample_elev(mx, mz)
+                    my = field.elev_to_y(me)
+                    # Deduplicate duplicate OSM mid-station nodes within 25m
+                    merged = False
+                    for existing in mid_stations:
+                        if math.hypot(existing["pos"][0] - mx, existing["pos"][2] - mz) < 25.0:
+                            if sp_name and not existing.get("name"):
+                                existing["name"] = sp_name
+                            if isinstance(entry_val, bool):
+                                existing["entry"] = entry_val
+                            if isinstance(exit_val, bool):
+                                existing["exit"] = exit_val
+                            merged = True
+                            break
+                    if not merged:
+                        mid_obj: dict[str, Any] = {
+                            "pos": [round(mx, 1), round(my, 1), round(mz, 1)],
+                            "elevM": round(me),
+                        }
+                        if sp_name:
+                            mid_obj["name"] = sp_name
+                        if isinstance(entry_val, bool):
+                            mid_obj["entry"] = entry_val
+                        if isinstance(exit_val, bool):
+                            mid_obj["exit"] = exit_val
+                        mid_stations.append(mid_obj)
+        mid_stations.sort(key=lambda m: m["elevM"])
+
     lift_id = f"{slug}-lift-{idx + 1:02d}"
-    return {
+    lift_obj: dict[str, Any] = {
         "id": lift_id,
         "nameZh": name_zh,
         "nameEn": name_en,
@@ -910,20 +978,15 @@ def build_lift_3d(
             "avgSlopeDeg": round(avg_slope_deg, 1),
         },
         "servesRunIds": [],
-        "bottomStation": {
-            "pos": [round(p_bot[0], 1), round(field.elev_to_y(e_bot), 1), round(p_bot[1], 1)],
-            "elevM": round(e_bot),
-            "dir": [round(dir_x, 4), round(dir_z, 4)],
-        },
-        "topStation": {
-            "pos": [round(p_top[0], 1), round(field.elev_to_y(e_top), 1), round(p_top[1], 1)],
-            "elevM": round(e_top),
-            "dir": [round(dir_x, 4), round(dir_z, 4)],
-        },
+        "bottomStation": bottom_station,
+        "topStation": top_station,
         "pylons": pylon_records,
         "cableUp": cable_up,
         "cableDown": cable_down,
     }
+    if mid_stations:
+        lift_obj["midStations"] = mid_stations
+    return lift_obj
 
 
 def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
@@ -1011,6 +1074,11 @@ def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
         if diff not in DIFF_RANK:
             diff = "intermediate"
         is_lit = bool(ov.get("isLit") if "isLit" in ov else (props.get("lit") is True))
+        raw_grooming = props.get("grooming")
+        grooming = raw_grooming if raw_grooming in ("classic", "backcountry", "mogul") else None
+        raw_uses = props.get("uses") or []
+        is_park = any(u in ("snow_park", "snowpark") for u in raw_uses)
+        is_connection = ("connection" in raw_uses) and ("downhill" not in raw_uses) and not is_park
         width_m = ov.get("widthM")
         if width_m is None and code:
             width_m = run_widths_by_code.get(code.upper())
@@ -1023,8 +1091,8 @@ def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
             if not name_zh and not code:
                 unnamed_run_idx += 1
                 group_key = f"__unnamed_{unnamed_run_idx}"
-                cur_zh = f"连接雪道 {unnamed_run_idx}"
-                cur_en = f"Connector Trail {unnamed_run_idx}"
+                cur_zh = f"地形公园 {unnamed_run_idx}" if is_park else f"连接雪道 {unnamed_run_idx}"
+                cur_en = f"Terrain Park {unnamed_run_idx}" if is_park else f"Connector Trail {unnamed_run_idx}"
             else:
                 # Canonical merge key (strips parenthetical suffixes like Upper/上段 only if exact match)
                 group_key = f"{code}|{name_zh}".lower()
@@ -1037,6 +1105,9 @@ def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
                 "nameEn": cur_en,
                 "difficulty": diff,
                 "isLit": is_lit,
+                "grooming": grooming,
+                "isPark": is_park,
+                "isConnection": is_connection,
                 "widthM": float(width_m) if width_m is not None else None,
                 "seg": seg_data,
             })
@@ -1051,6 +1122,11 @@ def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
         # Overall difficulty = hardest segment (safety-first ski convention)
         overall_diff = max((x["difficulty"] for x in items), key=lambda d: DIFF_RANK.get(d, 2))
         is_lit = any(x["isLit"] for x in items)
+        groom_prio = {"mogul": 3, "backcountry": 2, "classic": 1}
+        groom_candidates = [x["grooming"] for x in items if x.get("grooming")]
+        overall_grooming = max(groom_candidates, key=lambda g: groom_prio.get(g, 0)) if groom_candidates else None
+        is_park = any(x["isPark"] for x in items)
+        is_connection = all(x["isConnection"] for x in items) and not is_park
 
         total_3d = sum(x["seg"]["length3dM"] for x in items)
         total_horiz = sum(x["seg"]["horizLengthM"] for x in items)
@@ -1101,7 +1177,7 @@ def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
         if width_vals:
             metrics_obj["avgWidthM"] = round(width_vals[0])
 
-        runs_out.append({
+        run_record: dict[str, Any] = {
             "id": f"{slug}-run-{r_idx + 1:02d}",
             "code": first["code"],
             "nameZh": display_zh,
@@ -1113,7 +1189,46 @@ def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
             "servedByLiftIds": [],
             "segments": segments_out,
             "profile": profile,
-        })
+        }
+        if overall_grooming:
+            run_record["grooming"] = overall_grooming
+        if is_park:
+            run_record["isPark"] = True
+        if is_connection:
+            run_record["isConnection"] = True
+        runs_out.append(run_record)
+
+    # Index OpenSkiData spots (lift stations & halfpipes) for this resort
+    raw_spots = [f for f in raw_bundle.get("spots", []) if f.get("_resortSlug") == slug]
+    spots_by_lift: dict[str, list[dict[str, Any]]] = {}
+    spots_out: list[dict[str, Any]] = []
+    halfpipe_idx = 0
+    for sp in raw_spots:
+        sp_props = sp.get("properties") or {}
+        sp_type = sp_props.get("spotType")
+        if sp_type == "lift_station":
+            lid = sp_props.get("liftId")
+            if lid:
+                spots_by_lift.setdefault(lid, []).append(sp)
+        elif sp_type == "halfpipe":
+            coords = (sp.get("geometry") or {}).get("coordinates") or []
+            if len(coords) >= 2 and isinstance(coords[0], (int, float)):
+                sx, sz = field.lonlat_to_local_xz(float(coords[0]), float(coords[1]))
+                # Keep inside terrain bounds and deduplicate within 25m
+                if abs(sx) <= half_w and abs(sz) <= half_d:
+                    if not any(math.hypot(e["pos"][0] - sx, e["pos"][2] - sz) < 25.0 for e in spots_out):
+                        se = field.sample_elev(sx, sz)
+                        sy = field.elev_to_y(se)
+                        halfpipe_idx += 1
+                        raw_sp_name = (sp_props.get("name") or "").strip()
+                        sp_name = raw_sp_name if raw_sp_name else (f"U型池 {halfpipe_idx}" if halfpipe_idx > 1 else "U型池")
+                        spots_out.append({
+                            "id": f"{slug}-spot-{halfpipe_idx:02d}",
+                            "kind": "halfpipe",
+                            "nameZh": sp_name,
+                            "pos": [round(sx, 1), round(sy, 1), round(sz, 1)],
+                            "elevM": round(se),
+                        })
 
     # Process 3D Lifts
     unnamed_counters: dict[str, int] = {}
@@ -1127,7 +1242,9 @@ def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
         ),
     )
     for l_idx, l_feat in enumerate(sorted_raw_lifts):
-        built_lift = build_lift_3d(l_feat, l_idx, slug, field, overrides, unnamed_counters)
+        raw_lift_id = (l_feat.get("properties") or {}).get("id")
+        matched_spots = spots_by_lift.get(raw_lift_id, []) if raw_lift_id else []
+        built_lift = build_lift_3d(l_feat, l_idx, slug, field, overrides, unnamed_counters, matched_spots)
         if built_lift is not None:
             lifts_out.append(built_lift)
 
@@ -1234,17 +1351,21 @@ def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
         "runs": runs_out,
         "lifts": lifts_out,
     }
+    if spots_out:
+        resort_json["spots"] = spots_out
     if overrides.get("widthAttribution"):
         resort_json["widthAttribution"] = overrides["widthAttribution"]
 
     json_path = out_dir / "resort.json"
     json_path.write_text(json.dumps(resort_json, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
-    # Asset bundle stats for manifest
+    # Asset bundle stats for manifest (preserve satellite.webp if already baked)
     files_meta: dict[str, Any] = {}
     total_bytes = 0
-    for fname in ("resort.json", "terrain.glb", "albedo.webp", "slope.webp"):
+    for fname in ("resort.json", "terrain.glb", "albedo.webp", "slope.webp", "satellite.webp"):
         fp = out_dir / fname
+        if not fp.exists():
+            continue
         raw = fp.read_bytes()
         total_bytes += len(raw)
         files_meta[fname] = {

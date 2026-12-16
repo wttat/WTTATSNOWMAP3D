@@ -4,7 +4,8 @@ import { DIFFICULTY_META, getLiftMeta, matchesDifficultyFilter } from './colors'
 
 interface ManagedLabel {
   id: string;
-  kind: 'run' | 'lift';
+  kind: 'run' | 'lift' | 'spot' | 'mid-station';
+  ownerLiftId?: string;
   anchor: THREE.Vector3;
   basePriority: number;
   minLength: number;
@@ -70,6 +71,50 @@ export class LabelOverlayManager {
         estWidth: Math.min(156, 56 + shortName.length * 10),
         visible: false,
       });
+
+      // Add intermediate mid-station 3D labels
+      if (lift.midStations && lift.midStations.length > 0) {
+        lift.midStations.forEach((mid, idx) => {
+          const midLabel = mid.name || `${shortName}中转站`;
+          const elMid = this.createPill(midLabel, `${mid.elevM}m`, '#d97706', 'mid-station', () =>
+            this.onSelectLift(lift.id)
+          );
+          frag.appendChild(elMid);
+          this.items.push({
+            id: `${lift.id}-mid-${idx}`,
+            kind: 'mid-station',
+            ownerLiftId: lift.id,
+            anchor: new THREE.Vector3(mid.pos[0], mid.pos[1] + 28, mid.pos[2]),
+            basePriority: 175,
+            minLength: 900,
+            isMagicCarpet: false,
+            el: elMid,
+            estWidth: Math.min(138, 48 + midLabel.length * 10),
+            visible: false,
+          });
+        });
+      }
+    }
+
+    // Add 3D freestyle halfpipe spot pills
+    if (resort.spots) {
+      for (const spot of resort.spots) {
+        const elSpot = this.createPill(spot.nameZh, `${spot.elevM}m`, '#ea580c', 'spot', () => {
+          // Focus spot visually without clearing scene
+        });
+        frag.appendChild(elSpot);
+        this.items.push({
+          id: spot.id,
+          kind: 'spot',
+          anchor: new THREE.Vector3(spot.pos[0], spot.pos[1] + 28, spot.pos[2]),
+          basePriority: 215,
+          minLength: 9999,
+          isMagicCarpet: false,
+          el: elSpot,
+          estWidth: Math.min(126, 48 + spot.nameZh.length * 10),
+          visible: false,
+        });
+      }
     }
 
     for (const run of resort.runs) {
@@ -77,18 +122,26 @@ export class LabelOverlayManager {
       if (!seg || seg.points.length === 0) continue;
       const midPt = seg.points[Math.floor(seg.points.length * 0.45)];
       const meta = DIFFICULTY_META[run.difficulty] ?? DIFFICULTY_META.intermediate;
-      const subtext = `${run.metrics.maxSlopeDeg}°`;
-      const el = this.createPill(run.nameZh, subtext, meta.hex, 'run', () => this.onSelectRun(run.id));
+      const tagPrefix = run.isPark
+        ? '公园 '
+        : run.grooming === 'mogul'
+          ? '蘑菇 '
+          : run.grooming === 'backcountry'
+            ? '野雪 '
+            : '';
+      const subtext = `${tagPrefix}${run.metrics.maxSlopeDeg}°`;
+      const dotColor = run.isPark ? '#f97316' : meta.hex;
+      const el = this.createPill(run.nameZh, subtext, dotColor, 'run', () => this.onSelectRun(run.id));
       frag.appendChild(el);
       this.items.push({
         id: run.id,
         kind: 'run',
         anchor: new THREE.Vector3(midPt[0], midPt[1] + 24, midPt[2]),
-        basePriority: 100 + run.metrics.length3dM / 30,
+        basePriority: (run.isPark || run.grooming === 'mogul' ? 145 : 100) + run.metrics.length3dM / 30,
         minLength: run.metrics.length3dM,
         isMagicCarpet: false,
         el,
-        estWidth: Math.min(148, 44 + run.nameZh.length * 10),
+        estWidth: Math.min(164, 48 + run.nameZh.length * 10 + tagPrefix.length * 9),
         visible: false,
       });
     }
@@ -150,9 +203,14 @@ export class LabelOverlayManager {
       for (const item of this.items) {
         const selected =
           (item.kind === 'run' && item.id === this.selectedRunId) ||
-          (item.kind === 'lift' && item.id === this.selectedLiftId);
+          (item.kind === 'lift' && item.id === this.selectedLiftId) ||
+          (item.kind === 'mid-station' && item.ownerLiftId === this.selectedLiftId);
 
         if (item.kind === 'lift' && item.isMagicCarpet && !selected) {
+          this.setItemVisible(item, false);
+          continue;
+        }
+        if (item.kind === 'mid-station' && !selected && camDist > 3400) {
           this.setItemVisible(item, false);
           continue;
         }
@@ -242,7 +300,7 @@ export class LabelOverlayManager {
     text: string,
     subtext: string | undefined,
     badgeColor: string,
-    kind: 'run' | 'lift',
+    kind: 'run' | 'lift' | 'spot' | 'mid-station',
     onClick: () => void,
     liftType?: string
   ): HTMLButtonElement {

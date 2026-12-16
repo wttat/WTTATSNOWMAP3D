@@ -73,6 +73,32 @@ export function InfoModal() {
         </div>
 
         <div className="info-section">
+          <h4>雪道形态与特色设施图例</h4>
+          <div className="legend-grid">
+            <div className="legend-item">
+              <span className="legend-line is-solid" />
+              <span>实线·常规压雪道</span>
+            </div>
+            <div className="legend-item">
+              <span className="legend-line is-dashed" />
+              <span>虚线·野雪/道外路线</span>
+            </div>
+            <div className="legend-item">
+              <span className="legend-line is-mogul" />
+              <span>短点段·蘑菇道</span>
+            </div>
+            <div className="legend-item">
+              <span className="legend-swatch" style={{ backgroundColor: '#f97316' }} />
+              <span>橙色·地形公园 / U型池</span>
+            </div>
+            <div className="legend-item">
+              <span className="legend-swatch" style={{ backgroundColor: '#f59e0b' }} />
+              <span>金色站房·缆车中转站</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="info-section">
           <h4>实时坡度热力图例</h4>
           <div className="legend-grid">
             {SLOPE_LEGEND.map((item) => (

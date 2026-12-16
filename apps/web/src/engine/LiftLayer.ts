@@ -331,6 +331,41 @@ export class LiftLayer {
         liftGroup.add(stGroup);
       }
 
+      // 1b. Intermediate Mid-Station terminals (gold-trimmed platform along the lift line)
+      if (lift.midStations && lift.midStations.length > 0) {
+        const yaw = Math.atan2(lift.bottomStation.dir[0], lift.bottomStation.dir[1]);
+        for (const mid of lift.midStations) {
+          const midGroup = new THREE.Group();
+          midGroup.position.set(mid.pos[0], mid.pos[1], mid.pos[2]);
+          midGroup.rotation.y = yaw;
+
+          const body = new THREE.Mesh(
+            new THREE.BoxGeometry(14, 9.5, 18),
+            new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.48, metalness: 0.4 })
+          );
+          body.position.y = 4.75;
+
+          const midRoofMat = new THREE.MeshStandardMaterial({
+            color: 0xf59e0b,
+            emissive: 0xf59e0b,
+            emissiveIntensity: 0.28,
+            roughness: 0.3,
+          });
+          const roof = new THREE.Mesh(new THREE.BoxGeometry(16.5, 2.1, 20.5), midRoofMat);
+          roof.position.y = 10.4;
+
+          const ring = new THREE.Mesh(
+            new THREE.BoxGeometry(14.6, 1.4, 18.6),
+            new THREE.MeshStandardMaterial({ color: liftColor, emissive: liftColor, emissiveIntensity: 0.25 })
+          );
+          ring.position.y = 7.4;
+
+          midGroup.add(body, ring, roof);
+          stationRoofMats.push(midRoofMat);
+          liftGroup.add(midGroup);
+        }
+      }
+
       // 2. Cables (thick bold tubes for gondolas, slimmer crisp tubes for chairlifts, glowing corridor for magic carpets)
       const cableRadius = isSurface ? 3.2 : lift.type === 'gondola' ? 2.1 : lift.type === 'mixed_lift' ? 1.85 : 1.45;
       const curves: [number, number, number][][] = isSurface

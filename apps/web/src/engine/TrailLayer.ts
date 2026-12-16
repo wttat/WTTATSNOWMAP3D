@@ -28,10 +28,13 @@ function srgbUnitToLinear(r: number, g: number, b: number): [number, number, num
   return [tmpLinearColor.r, tmpLinearColor.g, tmpLinearColor.b];
 }
 
+type RibbonPattern = 'solid' | 'dashed' | 'mogul';
+
 /**
  * Build a 3-column terrain-conforming ribbon (Left — Center — Right) with semicircular
  * start/end caps so wide ski trails hug cross-slopes & ridges smoothly and merge cleanly
  * at trail junctions without square cut notches or terrain clipping.
+ * Supports dashed off-piste (`backcountry`) and rhythmic dotted (`mogul`) patterns.
  */
 function buildRibbonGeometry(
   points: RunPoint[],
@@ -39,7 +42,8 @@ function buildRibbonGeometry(
   yOffset: number,
   colorMode: 'difficulty' | 'slope',
   diffHex: string,
-  sampleHeight?: TerrainHeightSampler
+  sampleHeight?: TerrainHeightSampler,
+  pattern: RibbonPattern = 'solid'
 ): { geometry: THREE.BufferGeometry; colors: Float32Array } {
   const n = points.length;
   const capSegments = 6;
@@ -98,15 +102,27 @@ function buildRibbonGeometry(
     pushVertex(xR, yR, zR, r, g, b);
 
     if (i < n - 1) {
-      const aL = i * 3;
-      const aC = aL + 1;
-      const aR = aL + 2;
-      const bL = aL + 3;
-      const bC = aL + 4;
-      const bR = aL + 5;
-      // Left half quad & right half quad (CCW from +Y)
-      indices.push(aL, bL, aC, aC, bL, bC);
-      indices.push(aC, bC, aR, aR, bC, bR);
+      let drawQuad = true;
+      if (pattern === 'dashed') {
+        // Off-piste / backcountry dashed ski route (24m dash, 18m gap)
+        const dMid = 0.5 * (p[5] + points[i + 1][5]);
+        drawQuad = (dMid % 42) < 24;
+      } else if (pattern === 'mogul') {
+        // Mogul bump rhythm (12m bump, 11m gap)
+        const dMid = 0.5 * (p[5] + points[i + 1][5]);
+        drawQuad = (dMid % 23) < 12;
+      }
+      if (drawQuad) {
+        const aL = i * 3;
+        const aC = aL + 1;
+        const aR = aL + 2;
+        const bL = aL + 3;
+        const bC = aL + 4;
+        const bR = aL + 5;
+        // Left half quad & right half quad (CCW from +Y)
+        indices.push(aL, bL, aC, aC, bL, bC);
+        indices.push(aC, bC, aR, aR, bC, bR);
+      }
     }
   }
 
@@ -251,21 +267,30 @@ export class TrailLayer {
       const borderYOffset = 2.4 + layerIdx * 0.03;
       const mainYOffset = 5.0 + layerIdx * 0.14;
 
+      const pattern: RibbonPattern =
+        run.grooming === 'mogul'
+          ? 'mogul'
+          : run.grooming === 'backcountry'
+            ? 'dashed'
+            : 'solid';
+
       for (const seg of run.segments) {
         if (seg.points.length < 2) continue;
         const diffMeta = DIFFICULTY_META[seg.difficulty] ?? DIFFICULTY_META.intermediate;
+        const ribbonHex = run.isPark ? '#f97316' : diffMeta.hex;
 
-        // Crisp white under-border ribbon for dark/black trails & visual separation against snow/slope map
+        // Crisp under-border ribbon for dark/black trails & visual separation against snow/slope map
         const borderBuilt = buildRibbonGeometry(
           seg.points,
           borderHalfWidth,
           borderYOffset,
           'difficulty',
           '#ffffff',
-          sampleHeight
+          sampleHeight,
+          pattern
         );
         const borderMat = new THREE.MeshBasicMaterial({
-          color: 0xffffff,
+          color: run.grooming === 'mogul' ? 0xf59e0b : run.isPark ? 0xfef08a : 0xffffff,
           transparent: true,
           opacity: 0.82,
           toneMapped: false,
@@ -286,16 +311,18 @@ export class TrailLayer {
           mainHalfWidth,
           mainYOffset,
           'difficulty',
-          diffMeta.hex,
-          sampleHeight
+          ribbonHex,
+          sampleHeight,
+          pattern
         );
         const slopeBuilt = buildRibbonGeometry(
           seg.points,
           mainHalfWidth,
           mainYOffset,
           'slope',
-          diffMeta.hex,
-          sampleHeight
+          ribbonHex,
+          sampleHeight,
+          pattern
         );
         slopeBuilt.geometry.dispose(); // only needed slope color buffer
 
