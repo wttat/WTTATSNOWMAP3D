@@ -121,16 +121,16 @@ export class LiftLayer {
         if (rawPts.length < 2) continue;
         const vecs = rawPts.map((p) => new THREE.Vector3(p[0], p[1], p[2]));
         const curve = new THREE.CatmullRomCurve3(vecs, false, 'catmullrom', 0.15);
-        const tubularSegments = Math.min(180, Math.max(24, rawPts.length * 3));
-        const tubeGeo = new THREE.TubeGeometry(curve, tubularSegments, cableRadius, 6, false);
+        const tubularSegments = Math.min(64, Math.max(16, rawPts.length * 2));
+        const tubeGeo = new THREE.TubeGeometry(curve, tubularSegments, cableRadius, 4, false);
         const tubeMat = new THREE.MeshStandardMaterial({
           color: liftColor,
           emissive: liftColor,
           emissiveIntensity: 0.25,
           roughness: 0.35,
           metalness: 0.4,
-          transparent: true,
-          opacity: 0.96,
+          transparent: false,
+          opacity: 1,
         });
         const tubeMesh = new THREE.Mesh(tubeGeo, tubeMat);
         tubeMesh.renderOrder = 6;
@@ -264,6 +264,11 @@ export class LiftLayer {
       }
 
       for (const mat of item.cableMats) {
+        const needsAlpha = opacity < 0.99;
+        if (mat.transparent !== needsAlpha) {
+          mat.transparent = needsAlpha;
+          mat.needsUpdate = true;
+        }
         mat.opacity = opacity;
         mat.emissiveIntensity = emissive;
       }

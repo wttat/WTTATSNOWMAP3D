@@ -260,6 +260,11 @@ export class TrailLayer {
       }
 
       for (const r of bundle.ribbons) {
+        const needsAlpha = mainOpacity < 0.99;
+        if (r.material.transparent !== needsAlpha) {
+          r.material.transparent = needsAlpha;
+          r.material.needsUpdate = true;
+        }
         r.material.opacity = mainOpacity;
         r.mesh.renderOrder = isSelected ? 8 : isHighlighted ? 6 : 3;
         r.mesh.position.y = isSelected ? 3.0 : isHighlighted ? 1.5 : 0;

@@ -53,7 +53,7 @@ export class TerrainLayer {
       if ((obj as THREE.Mesh).isMesh) {
         const m = obj as THREE.Mesh;
         m.material = mat;
-        m.receiveShadow = true;
+        m.receiveShadow = false;
         m.castShadow = false;
         this.mesh = m;
       }

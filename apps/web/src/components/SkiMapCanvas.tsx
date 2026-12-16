@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import {
   fetchResortData,
   getResortAssetUrls,
@@ -6,12 +6,11 @@ import {
 } from '../bridge/assetLoader';
 import { SceneManager } from '../engine/SceneManager';
 import { useSkiMapStore } from '../store/useSkiMapStore';
-import type { ProjectedLabel } from '../types/resort';
 
 export function SkiMapCanvas() {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const labelHostRef = useRef<HTMLDivElement | null>(null);
   const managerRef = useRef<SceneManager | null>(null);
-  const [labels, setLabels] = useState<ProjectedLabel[]>([]);
 
   const currentResortId = useSkiMapStore((s) => s.currentResortId);
   const resortData = useSkiMapStore((s) => s.resortData);
@@ -38,13 +37,13 @@ export function SkiMapCanvas() {
   // Initialize Three.js SceneManager once
   useEffect(() => {
     const el = containerRef.current;
-    if (!el) return;
+    const labelHost = labelHostRef.current;
+    if (!el || !labelHost) return;
 
-    const mgr = new SceneManager(el, {
+    const mgr = new SceneManager(el, labelHost, {
       onSelectRun: (id) => selectRun(id),
       onSelectLift: (id) => selectLift(id),
       onClearSelection: () => clearSelection(),
-      onLabelsUpdated: (next) => setLabels(next),
     });
     managerRef.current = mgr;
 
@@ -103,7 +102,6 @@ export function SkiMapCanvas() {
 
   useEffect(() => {
     managerRef.current?.setShowLabels(showLabels);
-    if (!showLabels) setLabels([]);
   }, [showLabels]);
 
   useEffect(() => {
@@ -142,29 +140,7 @@ export function SkiMapCanvas() {
   return (
     <div className="canvas-wrapper">
       <div ref={containerRef} className="webgl-host" />
-      {showLabels && labels.length > 0 && (
-        <div className="labels-layer" aria-hidden="false">
-          {labels.map((lbl) => (
-            <button
-              key={`${lbl.kind}-${lbl.id}`}
-              type="button"
-              className={`map-label ${lbl.kind} ${lbl.selected ? 'is-selected' : ''}`}
-              style={{
-                transform: `translate3d(${lbl.x}px, ${lbl.y}px, 0) translate(-50%, -100%)`,
-              }}
-              onClick={(e) => {
-                e.stopPropagation();
-                if (lbl.kind === 'run') selectRun(lbl.id);
-                else if (lbl.kind === 'lift') selectLift(lbl.id);
-              }}
-            >
-              <span className="label-dot" style={{ backgroundColor: lbl.badgeColor }} />
-              <span className="label-text">{lbl.text}</span>
-              {lbl.subtext && <span className="label-sub">{lbl.subtext}</span>}
-            </button>
-          ))}
-        </div>
-      )}
+      <div ref={labelHostRef} className="labels-layer" />
     </div>
   );
 }

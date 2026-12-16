@@ -4,12 +4,11 @@ import type {
   CameraPose,
   CameraPreset,
   DifficultyFilter,
-  ProjectedLabel,
   ResortData,
   TerrainLayerMode,
   TrailColorMode,
 } from '../types/resort';
-import { DIFFICULTY_META, getLiftMeta, matchesDifficultyFilter } from './colors';
+import { LabelOverlayManager } from './LabelOverlayManager';
 import { LiftLayer } from './LiftLayer';
 import { pickFeatureAtScreenPoint } from './PickingService';
 import { TerrainLayer } from './TerrainLayer';
@@ -28,7 +27,6 @@ export interface SceneCallbacks {
   onSelectRun: (runId: string | null) => void;
   onSelectLift: (liftId: string | null) => void;
   onClearSelection: () => void;
-  onLabelsUpdated: (labels: ProjectedLabel[]) => void;
 }
 
 export class SceneManager {
@@ -47,6 +45,7 @@ export class SceneManager {
   private terrainLayer = new TerrainLayer();
   private trailLayer = new TrailLayer();
   private liftLayer = new LiftLayer();
+  private labelOverlay: LabelOverlayManager;
   private gpsGroup = new THREE.Group();
   private gpsPulseRing: THREE.Mesh;
 
@@ -54,13 +53,12 @@ export class SceneManager {
   private currentFilter: DifficultyFilter = 'all';
   private selectedRunId: string | null = null;
   private selectedLiftId: string | null = null;
-  private showLabels = true;
   private nightMode = false;
 
   private tween: CameraTween | null = null;
   private rafId: number | null = null;
   private lastTime = 0;
-  private labelTick = 0;
+  private isDragging = false;
   private paused = false;
   private disposed = false;
 
@@ -69,20 +67,27 @@ export class SceneManager {
 
   private readonly tmpVec = new THREE.Vector3();
 
-  constructor(container: HTMLElement, callbacks: SceneCallbacks) {
+  constructor(container: HTMLElement, labelHost: HTMLElement, callbacks: SceneCallbacks) {
     this.container = container;
     this.callbacks = callbacks;
+    this.labelOverlay = new LabelOverlayManager(
+      labelHost,
+      (runId) => this.callbacks.onSelectRun(runId),
+      (liftId) => this.callbacks.onSelectLift(liftId)
+    );
 
     const width = Math.max(1, container.clientWidth);
     const height = Math.max(1, container.clientHeight);
+    const isMobileViewport = width <= 768 || window.matchMedia('(pointer: coarse)').matches;
 
     this.renderer = new THREE.WebGLRenderer({
-      antialias: true,
+      antialias: !isMobileViewport || (window.devicePixelRatio || 1) < 2,
       powerPreference: 'high-performance',
       alpha: false,
     });
-    // Strict iOS Safari / WebGL memory ceiling: cap DPR at 2
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    // Adaptive DPR ceiling: 1.5x on mobile touchscreens (~44% less fillrate), 2x on desktop
+    const maxDpr = isMobileViewport ? 1.5 : 2;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
     this.renderer.setSize(width, height);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -103,7 +108,7 @@ export class SceneManager {
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
-    this.controls.dampingFactor = 0.075;
+    this.controls.dampingFactor = 0.08;
     this.controls.rotateSpeed = 0.68;
     this.controls.zoomSpeed = 0.9;
     this.controls.panSpeed = 0.85;
@@ -112,6 +117,8 @@ export class SceneManager {
     this.controls.maxPolarAngle = Math.PI / 2 - 0.1;
     this.controls.minDistance = 380;
     this.controls.maxDistance = 8800;
+    this.controls.addEventListener('start', this.handleControlStart);
+    this.controls.addEventListener('end', this.handleControlEnd);
 
     // Alpine sunlight rig
     this.hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x94a3b8, 1.15);
@@ -180,6 +187,9 @@ export class SceneManager {
     this.trailLayer.setRuns(resort.runs, options.trailColorMode);
     this.liftLayer.setLifts(resort.lifts);
     this.liftLayer.setAnimate(options.animateLifts);
+    this.labelOverlay.setResort(resort);
+    this.labelOverlay.setFilter('all');
+    this.labelOverlay.setSelection(null, null);
 
     this.setEnvironment(options.terrainLayerMode, options.nightMode);
     this.syncVisualState();
@@ -192,7 +202,15 @@ export class SceneManager {
     this.controls.maxDistance = resort.bounds.radiusM * 3.1;
     this.controls.update();
 
-    this.emitLabels();
+    this.labelOverlay.update(
+      this.camera,
+      this.controls.target,
+      this.container.clientWidth,
+      this.container.clientHeight,
+      this.resort,
+      1,
+      false
+    );
   }
 
   public setEnvironment(terrainMode: TerrainLayerMode, nightMode: boolean): void {
@@ -226,23 +244,19 @@ export class SceneManager {
   }
 
   public setShowLabels(show: boolean): void {
-    this.showLabels = show;
-    if (!show) {
-      this.callbacks.onLabelsUpdated([]);
-    } else {
-      this.emitLabels();
-    }
+    this.labelOverlay.setShowLabels(show);
   }
 
   public setDifficultyFilter(filter: DifficultyFilter): void {
     this.currentFilter = filter;
+    this.labelOverlay.setFilter(filter);
     this.syncVisualState();
-    this.emitLabels();
   }
 
   public setSelection(runId: string | null, liftId: string | null, flyTo = true): void {
     this.selectedRunId = runId;
     this.selectedLiftId = liftId;
+    this.labelOverlay.setSelection(runId, liftId);
     this.syncVisualState();
 
     if (flyTo && this.resort) {
@@ -254,7 +268,6 @@ export class SceneManager {
         if (lift) this.flyToLift(lift);
       }
     }
-    this.emitLabels();
   }
 
   public setProfileCursor(pos: [number, number, number] | null): void {
@@ -418,6 +431,14 @@ export class SceneManager {
     }
   };
 
+  private handleControlStart = () => {
+    this.isDragging = true;
+  };
+
+  private handleControlEnd = () => {
+    this.isDragging = false;
+  };
+
   private handleResize(): void {
     if (this.disposed) return;
     const w = Math.max(1, this.container.clientWidth);
@@ -425,95 +446,7 @@ export class SceneManager {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
-    this.emitLabels();
-  }
-
-  private emitLabels(): void {
-    if (!this.showLabels || !this.resort) {
-      return;
-    }
-    const width = this.container.clientWidth;
-    const height = this.container.clientHeight;
-    if (width <= 0 || height <= 0) return;
-
-    const candidates: ProjectedLabel[] = [];
-    const camDist = this.camera.position.distanceTo(this.controls.target);
-
-    const project = (x: number, y: number, z: number): { sx: number; sy: number } | null => {
-      this.tmpVec.set(x, y, z).project(this.camera);
-      if (this.tmpVec.z < -1 || this.tmpVec.z > 1) return null;
-      const sx = (this.tmpVec.x * 0.5 + 0.5) * width;
-      const sy = (-this.tmpVec.y * 0.5 + 0.5) * height;
-      if (sx < 36 || sx > width - 36 || sy < 96 || sy > height - 90) return null;
-      return { sx, sy };
-    };
-
-    // 1. Aerial Lift labels (top station / midpoint)
-    for (const lift of this.resort.lifts) {
-      if (lift.type === 'magic_carpet' && lift.id !== this.selectedLiftId) continue;
-      const midIdx = Math.floor(lift.cableUp.length / 2);
-      const anchor = lift.cableUp[midIdx] ?? lift.topStation.pos;
-      const pt = project(anchor[0], anchor[1] + 34, anchor[2]);
-      if (!pt) continue;
-      const selected = lift.id === this.selectedLiftId;
-      const shortName = lift.nameZh.replace(/（.*）/, '');
-      candidates.push({
-        id: lift.id,
-        kind: 'lift',
-        text: shortName,
-        badgeColor: getLiftMeta(lift.type).badgeBg,
-        x: pt.sx,
-        y: pt.sy,
-        priority: selected ? 1000 : 220 + lift.metrics.length3dM / 100,
-        selected,
-      });
-    }
-
-    // 2. Trail labels (LOD: major runs at overview, more runs as user zooms in)
-    const minLenForLod = camDist > 4200 ? 1100 : camDist > 2600 ? 650 : 200;
-    for (const run of this.resort.runs) {
-      if (!matchesDifficultyFilter(run, this.currentFilter)) continue;
-      const selected = run.id === this.selectedRunId;
-      if (!selected && run.metrics.length3dM < minLenForLod) continue;
-      const seg = run.segments[0];
-      if (!seg || seg.points.length === 0) continue;
-      const midPt = seg.points[Math.floor(seg.points.length * 0.45)];
-      const pt = project(midPt[0], midPt[1] + 24, midPt[2]);
-      if (!pt) continue;
-
-      const meta = DIFFICULTY_META[run.difficulty] ?? DIFFICULTY_META.intermediate;
-      candidates.push({
-        id: run.id,
-        kind: 'run',
-        text: run.nameZh,
-        subtext: `${run.metrics.avgSlopeDeg}°`,
-        badgeColor: meta.hex,
-        x: pt.sx,
-        y: pt.sy,
-        priority: selected ? 1100 : 100 + run.metrics.length3dM / 30,
-        selected,
-      });
-    }
-
-    // Greedy screen-space AABB collision culling to keep mobile screen crisp
-    candidates.sort((a, b) => b.priority - a.priority);
-    const placed: { x: number; y: number; w: number; h: number }[] = [];
-    const finalLabels: ProjectedLabel[] = [];
-    const maxLabels = width < 520 ? 14 : 22;
-
-    for (const c of candidates) {
-      if (finalLabels.length >= maxLabels && !c.selected) break;
-      const w = Math.min(130, 38 + c.text.length * 10);
-      const h = 24;
-      const overlaps = placed.some(
-        (p) => Math.abs(p.x - c.x) < (p.w + w) * 0.5 + 8 && Math.abs(p.y - c.y) < (p.h + h) * 0.5 + 6
-      );
-      if (overlaps && !c.selected) continue;
-      placed.push({ x: c.x, y: c.y, w, h });
-      finalLabels.push(c);
-    }
-
-    this.callbacks.onLabelsUpdated(finalLabels);
+    this.labelOverlay.update(this.camera, this.controls.target, w, h, this.resort, 1, false);
   }
 
   private startLoop(): void {
@@ -545,12 +478,16 @@ export class SceneManager {
 
       this.renderer.render(this.scene, this.camera);
 
-      // Update projected screen labels at ~15Hz for silky performance & zero React jank
-      this.labelTick += dt;
-      if (this.labelTick >= 0.066) {
-        this.labelTick = 0;
-        this.emitLabels();
-      }
+      // Lock labels to 3D geometry at full 60fps via direct DOM transform (zero React re-renders)
+      this.labelOverlay.update(
+        this.camera,
+        this.controls.target,
+        this.container.clientWidth,
+        this.container.clientHeight,
+        this.resort,
+        dt,
+        this.isDragging
+      );
     };
     this.rafId = requestAnimationFrame(tick);
   }
@@ -559,11 +496,14 @@ export class SceneManager {
     this.disposed = true;
     if (this.rafId !== null) cancelAnimationFrame(this.rafId);
     this.resizeObserver.disconnect();
+    this.controls.removeEventListener('start', this.handleControlStart);
+    this.controls.removeEventListener('end', this.handleControlEnd);
     this.renderer.domElement.removeEventListener('pointerdown', this.handlePointerDown);
     this.renderer.domElement.removeEventListener('pointerup', this.handlePointerUp);
     this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLost);
     document.removeEventListener('visibilitychange', this.handleVisibilityChange);
 
+    this.labelOverlay.dispose();
     this.terrainLayer.dispose();
     this.trailLayer.dispose();
     this.liftLayer.dispose();

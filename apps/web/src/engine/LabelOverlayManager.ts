@@ -1,0 +1,283 @@
+import * as THREE from 'three';
+import type { DifficultyFilter, ResortData } from '../types/resort';
+import { DIFFICULTY_META, getLiftMeta, matchesDifficultyFilter } from './colors';
+
+interface ManagedLabel {
+  id: string;
+  kind: 'run' | 'lift';
+  anchor: THREE.Vector3;
+  basePriority: number;
+  minLength: number;
+  isMagicCarpet: boolean;
+  el: HTMLButtonElement;
+  estWidth: number;
+  visible: boolean;
+}
+
+/**
+ * Zero-React 60fps screen-space label projector.
+ * Pre-creates DOM pill buttons once per resort and updates only CSS `transform`
+ * inside `requestAnimationFrame` so labels lock tightly onto 3D runs/lifts with
+ * zero React reconciliation overhead during camera rotation.
+ */
+export class LabelOverlayManager {
+  private container: HTMLElement;
+  private onSelectRun: (id: string) => void;
+  private onSelectLift: (id: string) => void;
+
+  private items: ManagedLabel[] = [];
+  private showLabels = true;
+  private filter: DifficultyFilter = 'all';
+  private selectedRunId: string | null = null;
+  private selectedLiftId: string | null = null;
+  private cullCooldown = 0;
+
+  private readonly tmpVec = new THREE.Vector3();
+
+  constructor(
+    container: HTMLElement,
+    onSelectRun: (id: string) => void,
+    onSelectLift: (id: string) => void
+  ) {
+    this.container = container;
+    this.onSelectRun = onSelectRun;
+    this.onSelectLift = onSelectLift;
+  }
+
+  public setResort(resort: ResortData): void {
+    this.clear();
+
+    const frag = document.createDocumentFragment();
+
+    for (const lift of resort.lifts) {
+      const midIdx = Math.floor(lift.cableUp.length / 2);
+      const anchorArr = lift.cableUp[midIdx] ?? lift.topStation.pos;
+      const shortName = lift.nameZh.replace(/（.*）/, '');
+      const el = this.createPill(shortName, undefined, getLiftMeta(lift.type).badgeBg, 'lift', () =>
+        this.onSelectLift(lift.id)
+      );
+      frag.appendChild(el);
+      this.items.push({
+        id: lift.id,
+        kind: 'lift',
+        anchor: new THREE.Vector3(anchorArr[0], anchorArr[1] + 34, anchorArr[2]),
+        basePriority: 220 + lift.metrics.length3dM / 100,
+        minLength: lift.metrics.length3dM,
+        isMagicCarpet: lift.type === 'magic_carpet',
+        el,
+        estWidth: Math.min(130, 34 + shortName.length * 10),
+        visible: false,
+      });
+    }
+
+    for (const run of resort.runs) {
+      const seg = run.segments[0];
+      if (!seg || seg.points.length === 0) continue;
+      const midPt = seg.points[Math.floor(seg.points.length * 0.45)];
+      const meta = DIFFICULTY_META[run.difficulty] ?? DIFFICULTY_META.intermediate;
+      const subtext = `${run.metrics.avgSlopeDeg}°`;
+      const el = this.createPill(run.nameZh, subtext, meta.hex, 'run', () => this.onSelectRun(run.id));
+      frag.appendChild(el);
+      this.items.push({
+        id: run.id,
+        kind: 'run',
+        anchor: new THREE.Vector3(midPt[0], midPt[1] + 24, midPt[2]),
+        basePriority: 100 + run.metrics.length3dM / 30,
+        minLength: run.metrics.length3dM,
+        isMagicCarpet: false,
+        el,
+        estWidth: Math.min(148, 44 + run.nameZh.length * 10),
+        visible: false,
+      });
+    }
+
+    this.container.appendChild(frag);
+    this.cullCooldown = 0;
+  }
+
+  public setShowLabels(show: boolean): void {
+    this.showLabels = show;
+    this.container.style.display = show ? 'block' : 'none';
+    if (show) this.cullCooldown = 0;
+  }
+
+  public setFilter(filter: DifficultyFilter): void {
+    this.filter = filter;
+    this.cullCooldown = 0;
+  }
+
+  public setSelection(runId: string | null, liftId: string | null): void {
+    this.selectedRunId = runId;
+    this.selectedLiftId = liftId;
+    for (const item of this.items) {
+      const sel =
+        (item.kind === 'run' && item.id === runId) ||
+        (item.kind === 'lift' && item.id === liftId);
+      item.el.classList.toggle('is-selected', sel);
+    }
+    this.cullCooldown = 0;
+  }
+
+  /**
+   * Called every animation frame (60fps):
+   * - Updates CSS transforms of all currently visible pills at full 60fps so labels stick like glue
+   * - Runs AABB overlap culling only when forced or every ~220ms (paused while dragging so labels don't flicker)
+   */
+  public update(
+    camera: THREE.Camera,
+    target: THREE.Vector3,
+    width: number,
+    height: number,
+    resort: ResortData | null,
+    dtSec: number,
+    isUserDragging: boolean
+  ): void {
+    if (!this.showLabels || !resort || width <= 0 || height <= 0) return;
+
+    this.cullCooldown -= dtSec;
+    const shouldReCull = this.cullCooldown <= 0 && !isUserDragging;
+
+    if (shouldReCull) {
+      this.cullCooldown = 0.22;
+      const camDist = camera.position.distanceTo(target);
+      const minLenForLod = camDist > 4200 ? 1100 : camDist > 2600 ? 650 : 200;
+
+      const runMap = new Map(resort.runs.map((r) => [r.id, r]));
+      const candidates: { item: ManagedLabel; sx: number; sy: number; priority: number; selected: boolean }[] = [];
+
+      for (const item of this.items) {
+        const selected =
+          (item.kind === 'run' && item.id === this.selectedRunId) ||
+          (item.kind === 'lift' && item.id === this.selectedLiftId);
+
+        if (item.kind === 'lift' && item.isMagicCarpet && !selected) {
+          this.setItemVisible(item, false);
+          continue;
+        }
+        if (item.kind === 'run') {
+          const run = runMap.get(item.id);
+          if (!run || !matchesDifficultyFilter(run, this.filter)) {
+            this.setItemVisible(item, false);
+            continue;
+          }
+          if (!selected && item.minLength < minLenForLod) {
+            this.setItemVisible(item, false);
+            continue;
+          }
+        }
+
+        this.tmpVec.copy(item.anchor).project(camera);
+        if (this.tmpVec.z < -1 || this.tmpVec.z > 1) {
+          this.setItemVisible(item, false);
+          continue;
+        }
+        const sx = (this.tmpVec.x * 0.5 + 0.5) * width;
+        const sy = (-this.tmpVec.y * 0.5 + 0.5) * height;
+        if (sx < 34 || sx > width - 34 || sy < 94 || sy > height - 86) {
+          this.setItemVisible(item, false);
+          continue;
+        }
+
+        candidates.push({
+          item,
+          sx,
+          sy,
+          priority: selected ? 1200 : item.basePriority,
+          selected,
+        });
+      }
+
+      candidates.sort((a, b) => b.priority - a.priority);
+      const placed: { x: number; y: number; w: number; h: number }[] = [];
+      const maxLabels = width < 520 ? 12 : 20;
+      let shownCount = 0;
+
+      for (const c of candidates) {
+        const h = 24;
+        const overlaps = placed.some(
+          (p) => Math.abs(p.x - c.sx) < (p.w + c.item.estWidth) * 0.5 + 8 && Math.abs(p.y - c.sy) < (p.h + h) * 0.5 + 6
+        );
+        const keep = c.selected || (shownCount < maxLabels && !overlaps);
+        if (keep) {
+          placed.push({ x: c.sx, y: c.sy, w: c.item.estWidth, h });
+          shownCount++;
+          this.setItemVisible(c.item, true);
+          c.item.el.style.transform = `translate3d(${c.sx.toFixed(1)}px,${c.sy.toFixed(1)}px,0) translate(-50%,-100%)`;
+        } else {
+          this.setItemVisible(c.item, false);
+        }
+      }
+      return;
+    }
+
+    // Fast 60fps transform-only update for already-visible labels (zero DOM/layout thrashing!)
+    for (const item of this.items) {
+      if (!item.visible) continue;
+      this.tmpVec.copy(item.anchor).project(camera);
+      if (this.tmpVec.z < -1 || this.tmpVec.z > 1) {
+        item.el.style.opacity = '0';
+        continue;
+      }
+      const sx = (this.tmpVec.x * 0.5 + 0.5) * width;
+      const sy = (-this.tmpVec.y * 0.5 + 0.5) * height;
+      if (sx < -40 || sx > width + 40 || sy < 70 || sy > height + 20) {
+        item.el.style.opacity = '0';
+        continue;
+      }
+      item.el.style.opacity = '1';
+      item.el.style.transform = `translate3d(${sx.toFixed(1)}px,${sy.toFixed(1)}px,0) translate(-50%,-100%)`;
+    }
+  }
+
+  private setItemVisible(item: ManagedLabel, visible: boolean): void {
+    if (item.visible === visible) return;
+    item.visible = visible;
+    item.el.style.display = visible ? 'inline-flex' : 'none';
+    if (visible) item.el.style.opacity = '1';
+  }
+
+  private createPill(
+    text: string,
+    subtext: string | undefined,
+    badgeColor: string,
+    kind: 'run' | 'lift',
+    onClick: () => void
+  ): HTMLButtonElement {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `map-label ${kind}`;
+    btn.style.display = 'none';
+
+    const dot = document.createElement('span');
+    dot.className = 'label-dot';
+    dot.style.backgroundColor = badgeColor;
+    btn.appendChild(dot);
+
+    const lbl = document.createElement('span');
+    lbl.className = 'label-text';
+    lbl.textContent = text;
+    btn.appendChild(lbl);
+
+    if (subtext) {
+      const sub = document.createElement('span');
+      sub.className = 'label-sub';
+      sub.textContent = subtext;
+      btn.appendChild(sub);
+    }
+
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      onClick();
+    });
+    return btn;
+  }
+
+  public clear(): void {
+    this.container.innerHTML = '';
+    this.items = [];
+  }
+
+  public dispose(): void {
+    this.clear();
+  }
+}
