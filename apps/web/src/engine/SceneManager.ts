@@ -162,7 +162,7 @@ export class SceneManager {
 
   public async loadResort(
     resort: ResortData,
-    urls: { glb: string; albedo: string; slope: string },
+    urls: { glb: string; albedo: string; slope: string; satellite: string | null },
     options: {
       trailColorMode: TrailColorMode;
       terrainLayerMode: TerrainLayerMode;
@@ -180,6 +180,7 @@ export class SceneManager {
       urls.glb,
       urls.albedo,
       urls.slope,
+      urls.satellite,
       this.renderer.capabilities.getMaxAnisotropy()
     );
     if (this.disposed) return;

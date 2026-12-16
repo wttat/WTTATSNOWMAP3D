@@ -8,6 +8,7 @@ export function getResortAssetUrls(resortId: ResortId) {
     glb: `${RESORT_BASE}/${resortId}/terrain.glb`,
     albedo: `${RESORT_BASE}/${resortId}/albedo.webp`,
     slope: `${RESORT_BASE}/${resortId}/slope.webp`,
+    satellite: resortId === 'wanlong' ? `${RESORT_BASE}/${resortId}/satellite.webp` : null,
   };
 }
 
@@ -48,7 +49,7 @@ export async function cacheResortForOffline(resortId: ResortId): Promise<boolean
   if (typeof window === 'undefined' || !('caches' in window)) return false;
   try {
     const cache = await caches.open('wttatsnowmap3d-resorts-v1');
-    const urls = Object.values(getResortAssetUrls(resortId));
+    const urls = Object.values(getResortAssetUrls(resortId)).filter((u): u is string => Boolean(u));
     await Promise.all(
       urls.map(async (u) => {
         const res = await fetch(u);

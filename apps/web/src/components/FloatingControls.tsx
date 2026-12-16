@@ -13,9 +13,10 @@ import {
   Play,
   Sun,
 } from 'lucide-react';
+import { getResortAssetUrls } from '../bridge/assetLoader';
 import { startBrowserGeolocation } from '../bridge/geolocation';
 import { useSkiMapStore } from '../store/useSkiMapStore';
-import type { CameraPreset } from '../types/resort';
+import type { CameraPreset, TerrainLayerMode } from '../types/resort';
 
 const CAMERA_CYCLE: { id: CameraPreset; label: string }[] = [
   { id: 'overview', label: '全景' },
@@ -71,6 +72,23 @@ export function FloatingControls() {
     });
   };
 
+  const hasSatellite = resortData ? Boolean(getResortAssetUrls(resortData.id).satellite) : false;
+
+  const handleCycleTerrainLayer = () => {
+    const order: TerrainLayerMode[] = hasSatellite
+      ? ['winter', 'satellite', 'slope']
+      : ['winter', 'slope'];
+    const idx = order.indexOf(terrainLayerMode);
+    setTerrainLayerMode(order[(idx + 1) % order.length]);
+  };
+
+  const terrainLabel =
+    terrainLayerMode === 'satellite' && hasSatellite
+      ? '实景'
+      : terrainLayerMode === 'slope'
+        ? '山坡热力'
+        : '雪山';
+
   const currentCamLabel = CAMERA_CYCLE.find((c) => c.id === activeCameraPreset)?.label ?? '全景';
 
   return (
@@ -88,12 +106,12 @@ export function FloatingControls() {
 
         <button
           type="button"
-          className={`ctrl-btn ${terrainLayerMode === 'slope' ? 'is-accent' : ''}`}
-          onClick={() => setTerrainLayerMode(terrainLayerMode === 'winter' ? 'slope' : 'winter')}
-          title="切换整山坡度热力分析底图"
+          className={`ctrl-btn ${terrainLayerMode !== 'winter' ? 'is-accent' : ''}`}
+          onClick={handleCycleTerrainLayer}
+          title={hasSatellite ? '切换雪山 / 实景卫星 / 整山坡度热力底图' : '切换雪山 / 整山坡度热力底图'}
         >
           <Layers size={18} />
-          <span>{terrainLayerMode === 'slope' ? '山坡热力' : '雪山'}</span>
+          <span>{terrainLabel}</span>
         </button>
 
         <button

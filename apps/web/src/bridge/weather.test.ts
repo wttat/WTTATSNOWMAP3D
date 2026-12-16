@@ -1,12 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import {
   formatDayLabel,
+  kmhToBeaufort,
   parseElevationSnapshot,
   windDegToCompassZh,
   wmoCodeToMeta,
 } from './weather';
 
 describe('Open-Meteo weather helpers', () => {
+  it('converts wind speed in km/h to standard Beaufort scale (0-12)', () => {
+    expect(kmhToBeaufort(0)).toBe(0);
+    expect(kmhToBeaufort(19)).toBe(3);
+    expect(kmhToBeaufort(42)).toBe(6);
+    expect(kmhToBeaufort(53)).toBe(7);
+    expect(kmhToBeaufort(130)).toBe(12);
+  });
+
   it('maps wind degrees to 8-point Chinese compass directions', () => {
     expect(windDegToCompassZh(0)).toBe('北风');
     expect(windDegToCompassZh(301)).toBe('西北风');

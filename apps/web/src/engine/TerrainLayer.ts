@@ -8,6 +8,7 @@ export class TerrainLayer {
   private material: THREE.MeshStandardMaterial | null = null;
   private winterTex: THREE.Texture | null = null;
   private slopeTex: THREE.Texture | null = null;
+  private satelliteTex: THREE.Texture | null = null;
   private loader = new GLTFLoader();
   private texLoader = new THREE.TextureLoader();
 
@@ -19,18 +20,21 @@ export class TerrainLayer {
     glbUrl: string,
     albedoUrl: string,
     slopeUrl: string,
+    satelliteUrl: string | null,
     maxAnisotropy: number
   ): Promise<void> {
     this.dispose();
 
-    const [gltf, winterTex, slopeTex] = await Promise.all([
+    const [gltf, winterTex, slopeTex, satTex] = await Promise.all([
       this.loader.loadAsync(glbUrl),
       this.texLoader.loadAsync(albedoUrl),
       this.texLoader.loadAsync(slopeUrl),
+      satelliteUrl ? this.texLoader.loadAsync(satelliteUrl).catch(() => null) : Promise.resolve(null),
     ]);
 
     const aniso = Math.min(4, maxAnisotropy);
-    for (const tex of [winterTex, slopeTex]) {
+    for (const tex of [winterTex, slopeTex, satTex]) {
+      if (!tex) continue;
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.flipY = false; // glTF UV v=0 is North (top row of texture)
       tex.anisotropy = aniso;
@@ -40,6 +44,7 @@ export class TerrainLayer {
 
     this.winterTex = winterTex;
     this.slopeTex = slopeTex;
+    this.satelliteTex = satTex;
 
     const mat = new THREE.MeshStandardMaterial({
       map: winterTex,
@@ -64,13 +69,19 @@ export class TerrainLayer {
 
   public setMode(mode: TerrainLayerMode, nightMode: boolean): void {
     if (!this.material) return;
-    this.material.map = mode === 'slope' ? this.slopeTex : this.winterTex;
-    if (nightMode && mode === 'winter') {
+    if (mode === 'satellite' && this.satelliteTex) {
+      this.material.map = this.satelliteTex;
+    } else if (mode === 'slope') {
+      this.material.map = this.slopeTex;
+    } else {
+      this.material.map = this.winterTex;
+    }
+    if (nightMode && mode !== 'slope') {
       this.material.color.setHex(0x64748b);
       this.material.roughness = 0.92;
     } else {
       this.material.color.setHex(0xffffff);
-      this.material.roughness = mode === 'slope' ? 0.94 : 0.86;
+      this.material.roughness = mode === 'slope' ? 0.94 : 0.88;
     }
     this.material.needsUpdate = true;
   }
@@ -85,10 +96,12 @@ export class TerrainLayer {
     this.material?.dispose();
     this.winterTex?.dispose();
     this.slopeTex?.dispose();
+    this.satelliteTex?.dispose();
     this.mesh = null;
     this.material = null;
     this.winterTex = null;
     this.slopeTex = null;
+    this.satelliteTex = null;
   }
 
   public getMesh(): THREE.Mesh | null {

@@ -132,7 +132,7 @@ export function WeatherForecastDock() {
               <WeatherGlyph icon={active.icon} size={15} />
               <span>
                 {level === 'summit' ? '山顶' : '山脚'} {active.tempC}°C · {active.windDirZh} 阵风
-                {active.windGustsKmh}km/h
+                {active.windGustBeaufort}级
               </span>
               {total7dSnow > 0 && <span className="wx-snow-pill">7日雪 {total7dSnow}cm</span>}
             </>
@@ -157,7 +157,7 @@ export function WeatherForecastDock() {
                 {active.weatherText} · 体感 {active.apparentTempC}°C
               </span>
               <span className="wx-wind">
-                <Wind size={12} /> {active.windDirZh} 阵风{active.windGustsKmh}km/h
+                <Wind size={12} /> {active.windDirZh} 阵风{active.windGustBeaufort}级
               </span>
               {total7dSnow > 0 && <span className="wx-snow-pill">7日新雪 {total7dSnow}cm</span>}
             </>
@@ -232,9 +232,9 @@ export function WeatherForecastDock() {
                   {day.snowfallCm > 0 ? (
                     <span className="wx-day-snow">❄{day.snowfallCm}cm</span>
                   ) : day.isHighWind ? (
-                    <span className="wx-day-gust warn">风{day.windGustMaxKmh}</span>
+                    <span className="wx-day-gust warn">{day.windDirZh.replace('风', '')}{day.windGustBeaufort}级</span>
                   ) : (
-                    <span className="wx-day-gust">{day.windDirZh.replace('风', '')}{day.windGustMaxKmh}</span>
+                    <span className="wx-day-gust">{day.windDirZh.replace('风', '')}{day.windGustBeaufort}级</span>
                   )}
                 </div>
               </button>
@@ -295,7 +295,7 @@ export function WeatherForecastDock() {
                     <span className="wx-day-snow">❄{hr.snowfallCm}cm</span>
                   ) : (
                     <span className={`wx-day-gust ${hr.isHighWind ? 'warn' : ''}`}>
-                      {hr.windDirZh.replace('风', '')}{hr.windGustsKmh}
+                      {hr.windDirZh.replace('风', '')}{hr.windGustBeaufort}级
                     </span>
                   )}
                 </div>

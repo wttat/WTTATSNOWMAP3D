@@ -14,6 +14,7 @@ export interface HourlyForecast {
   snowfallCm: number;
   windSpeedKmh: number;
   windGustsKmh: number;
+  windGustBeaufort: number;
   windDirZh: string;
   isHighWind: boolean;
 }
@@ -29,6 +30,7 @@ export interface DailyForecast {
   tempMinC: number;
   snowfallCm: number;
   windGustMaxKmh: number;
+  windGustBeaufort: number;
   windDirZh: string;
   isHighWind: boolean;
   hours: HourlyForecast[];
@@ -40,6 +42,7 @@ export interface ElevationSnapshot {
   apparentTempC: number;
   windSpeedKmh: number;
   windGustsKmh: number;
+  windGustBeaufort: number;
   windDirDeg: number;
   windDirZh: string;
   weatherCode: number;
@@ -61,6 +64,17 @@ export function windDegToCompassZh(deg: number): string {
   const normalized = ((deg % 360) + 360) % 360;
   const idx = Math.round(normalized / 45) % 8;
   return COMPASS_8[idx];
+}
+
+/** Standard WMO Beaufort wind force scale (0–12) from wind speed in km/h. */
+const BEAUFORT_MAX_KMH = [1, 6, 12, 20, 29, 39, 50, 62, 75, 89, 103, 118];
+
+export function kmhToBeaufort(kmh: number): number {
+  const v = Math.max(0, kmh);
+  for (let i = 0; i < BEAUFORT_MAX_KMH.length; i++) {
+    if (v < BEAUFORT_MAX_KMH[i]) return i;
+  }
+  return 12;
 }
 
 export function wmoCodeToMeta(code: number): { text: string; icon: DailyForecast['icon'] } {
@@ -137,6 +151,7 @@ export function parseElevationSnapshot(raw: OpenMeteoRaw, fallbackElevM: number)
     const hCode = Number(h.weather_code?.[i] ?? 2);
     const hMeta = wmoCodeToMeta(hCode);
     const gustKmh = Math.round(Number(h.wind_gusts_10m?.[i] ?? 0));
+    const gustBf = kmhToBeaufort(gustKmh);
     const item: HourlyForecast = {
       isoTime: iso,
       hourNum,
@@ -149,8 +164,9 @@ export function parseElevationSnapshot(raw: OpenMeteoRaw, fallbackElevM: number)
       snowfallCm: Number(Number(h.snowfall?.[i] ?? 0).toFixed(1)),
       windSpeedKmh: Math.round(Number(h.wind_speed_10m?.[i] ?? 0)),
       windGustsKmh: gustKmh,
+      windGustBeaufort: gustBf,
       windDirZh: windDegToCompassZh(Number(h.wind_direction_10m?.[i] ?? 0)),
-      isHighWind: gustKmh >= 45,
+      isHighWind: gustBf >= 6,
     };
     const arr = hoursByDate.get(datePart);
     if (arr) arr.push(item);
@@ -164,6 +180,7 @@ export function parseElevationSnapshot(raw: OpenMeteoRaw, fallbackElevM: number)
     const meta = wmoCodeToMeta(code);
     const { dayLabel, dateShort } = formatDayLabel(dateStr, idx);
     const gustMax = Math.round(Number(d.wind_gusts_10m_max?.[idx] ?? 0));
+    const gustBf = kmhToBeaufort(gustMax);
     const snowCm = Number(Number(d.snowfall_sum?.[idx] ?? 0).toFixed(1));
     return {
       date: dateStr,
@@ -176,18 +193,21 @@ export function parseElevationSnapshot(raw: OpenMeteoRaw, fallbackElevM: number)
       tempMinC: Math.round(Number(d.temperature_2m_min?.[idx] ?? 0)),
       snowfallCm: snowCm,
       windGustMaxKmh: gustMax,
+      windGustBeaufort: gustBf,
       windDirZh: windDegToCompassZh(Number(d.wind_direction_10m_dominant?.[idx] ?? 0)),
-      isHighWind: gustMax >= 45,
+      isHighWind: gustBf >= 6,
       hours: hoursByDate.get(dateStr) ?? [],
     };
   });
 
+  const curGust = Math.round(Number(cur.wind_gusts_10m ?? 0));
   return {
     elevationM: Math.round(raw.elevation ?? fallbackElevM),
     tempC: Number(Number(cur.temperature_2m ?? 0).toFixed(1)),
     apparentTempC: Number(Number(cur.apparent_temperature ?? cur.temperature_2m ?? 0).toFixed(1)),
     windSpeedKmh: Math.round(Number(cur.wind_speed_10m ?? 0)),
-    windGustsKmh: Math.round(Number(cur.wind_gusts_10m ?? 0)),
+    windGustsKmh: curGust,
+    windGustBeaufort: kmhToBeaufort(curGust),
     windDirDeg: Math.round(wDir),
     windDirZh: windDegToCompassZh(wDir),
     weatherCode: wCode,
@@ -215,7 +235,7 @@ function buildUrl(lat: number, lng: number, elevationM: number): string {
 }
 
 export async function fetchResortWeather(resort: ResortData, forceRefresh = false): Promise<ResortWeatherData> {
-  const storageKey = `wttatsnowmap3d_weather_v2_${resort.id}`;
+  const storageKey = `wttatsnowmap3d_weather_v3_${resort.id}`;
   const now = Date.now();
 
   if (!forceRefresh) {

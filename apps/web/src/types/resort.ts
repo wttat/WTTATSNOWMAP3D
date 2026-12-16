@@ -5,7 +5,7 @@ export type DifficultyLevel = 'novice' | 'easy' | 'intermediate' | 'advanced' | 
 export type LiftType = 'gondola' | 'chair_lift' | 'mixed_lift' | 'magic_carpet' | string;
 
 export type TrailColorMode = 'difficulty' | 'slope';
-export type TerrainLayerMode = 'winter' | 'slope';
+export type TerrainLayerMode = 'winter' | 'satellite' | 'slope';
 export type CameraPreset = 'overview' | 'summit' | 'topDown';
 export type DifficultyFilter = 'all' | 'beginner' | 'intermediate' | 'advanced' | 'lit';
 
