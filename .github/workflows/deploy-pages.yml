@@ -3,9 +3,13 @@ name: Deploy WTTATSNOWMAP3D to GitHub Pages
 on:
   push:
     branches: [main]
-  workflow_run:
-    workflows: ['Build 3D Resort Assets (OpenSkiData + DEM + Satellite)']
-    types: [completed]
+  workflow_call:
+    inputs:
+      ref:
+        description: 'Git ref to checkout (e.g. main after automated asset commit)'
+        required: false
+        type: string
+        default: ''
   workflow_dispatch:
 
 permissions:
@@ -19,11 +23,12 @@ concurrency:
 
 jobs:
   build:
-    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v7

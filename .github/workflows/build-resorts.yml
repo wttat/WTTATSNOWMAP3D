@@ -10,6 +10,8 @@ on:
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
 
 jobs:
   build-resorts:
@@ -59,3 +61,13 @@ jobs:
           fi
           git commit -m "chore(resorts): rebuild 3D resort bundles via data pipeline"
           git push
+
+  deploy-pages:
+    needs: build-resorts
+    uses: ./.github/workflows/deploy-pages.yml
+    with:
+      ref: main
+    permissions:
+      contents: read
+      pages: write
+      id-token: write

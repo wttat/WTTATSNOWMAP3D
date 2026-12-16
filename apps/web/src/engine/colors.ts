@@ -85,7 +85,9 @@ export function matchesDifficultyFilter(run: SkiRun, filter: DifficultyFilter): 
     case 'intermediate':
       return run.difficulty === 'intermediate';
     case 'advanced':
-      return run.difficulty === 'advanced' || run.difficulty === 'expert';
+      return run.difficulty === 'advanced';
+    case 'expert':
+      return run.difficulty === 'expert';
     case 'lit':
       return run.isLit;
   }

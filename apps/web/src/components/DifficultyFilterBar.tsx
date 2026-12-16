@@ -12,7 +12,8 @@ export function DifficultyFilterBar() {
     all: resortData.runs.length,
     beginner: resortData.runs.filter((r) => r.difficulty === 'novice' || r.difficulty === 'easy').length,
     intermediate: resortData.runs.filter((r) => r.difficulty === 'intermediate').length,
-    advanced: resortData.runs.filter((r) => r.difficulty === 'advanced' || r.difficulty === 'expert').length,
+    advanced: resortData.runs.filter((r) => r.difficulty === 'advanced').length,
+    expert: resortData.runs.filter((r) => r.difficulty === 'expert').length,
     lit: resortData.runs.filter((r) => r.isLit).length,
   };
 
@@ -22,6 +23,10 @@ export function DifficultyFilterBar() {
     { id: 'intermediate', label: '中级', dot: '#2563eb', count: counts.intermediate },
     { id: 'advanced', label: '高级', dot: '#18181b', count: counts.advanced },
   ];
+
+  if (counts.expert > 0) {
+    items.push({ id: 'expert', label: '专家', dot: '#7c3aed', count: counts.expert });
+  }
 
   if (counts.lit > 0) {
     items.push({ id: 'lit', label: '夜场', dot: '#facc15', count: counts.lit });

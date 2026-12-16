@@ -50,12 +50,17 @@ describe('slope heatmap & filters', () => {
     expect(slopeDegToHex(18)).toMatch(/^#[0-9a-f]{6}$/);
   });
 
-  it('filters runs by beginner, intermediate, advanced, and night skiing', () => {
-    const run = { difficulty: 'advanced', isLit: true } as SkiRun;
-    expect(matchesDifficultyFilter(run, 'all')).toBe(true);
-    expect(matchesDifficultyFilter(run, 'advanced')).toBe(true);
-    expect(matchesDifficultyFilter(run, 'beginner')).toBe(false);
-    expect(matchesDifficultyFilter(run, 'lit')).toBe(true);
+  it('filters runs by beginner, intermediate, advanced, expert, and night skiing separately', () => {
+    const advRun = { difficulty: 'advanced', isLit: true } as SkiRun;
+    const expRun = { difficulty: 'expert', isLit: false } as SkiRun;
+    expect(matchesDifficultyFilter(advRun, 'all')).toBe(true);
+    expect(matchesDifficultyFilter(advRun, 'advanced')).toBe(true);
+    expect(matchesDifficultyFilter(advRun, 'expert')).toBe(false);
+    expect(matchesDifficultyFilter(advRun, 'beginner')).toBe(false);
+    expect(matchesDifficultyFilter(advRun, 'lit')).toBe(true);
+
+    expect(matchesDifficultyFilter(expRun, 'expert')).toBe(true);
+    expect(matchesDifficultyFilter(expRun, 'advanced')).toBe(false);
   });
 });
 

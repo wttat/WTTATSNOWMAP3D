@@ -24,9 +24,11 @@ TARGET_RESORTS: dict[str, list[str]] = {
     "genting": ["密苑云顶", "Yunding Resort", "Genting Resort", "云顶滑雪公园"],
     "thaiwoo": ["太舞滑雪场", "太舞滑雪小镇", "Thaiwoo"],
     "fulong": ["富龙滑雪场", "Fulong"],
+    "xueruyi": ["雪如意滑雪场", "雪如意", "Snow Ruyi"],
     # 吉林 (UTM 52N)
     "beidahu": ["Beidahu Ski Resort", "北大湖滑雪度假区", "北大湖滑雪场", "北大湖"],
     "songhuahu": ["Songhua Lake Ski Resort", "Vanke Songhua", "松花湖滑雪场", "松花湖"],
+    "changbaishan": ["ChangBaiShan International Resort", "长白山国际度假区", "万达长白山", "(长白山)"],
     # 新疆 (UTM 45N / 46N)
     "jikepulin": ["禾木（吉克普林）", "吉克普林", "Jikepulin"],
     "koktokay": ["Koktokay Ski Resort", "可可托海滑雪场", "可可托海国际滑雪"],
@@ -47,8 +49,10 @@ RESORT_BBOXES: dict[str, tuple[float, float, float, float]] = {
     "genting": (115.36, 40.91, 115.48, 41.01),
     "thaiwoo": (115.38, 40.86, 115.50, 40.96),
     "fulong": (115.25, 40.92, 115.36, 41.02),
+    "xueruyi": (115.445, 40.895, 115.535, 40.960),
     "beidahu": (126.45, 43.30, 126.80, 43.54),
     "songhuahu": (126.45, 43.55, 126.80, 43.80),
+    "changbaishan": (127.43, 42.04, 127.58, 42.17),
     "jikepulin": (87.30, 48.45, 87.80, 48.75),
     "koktokay": (89.80, 47.00, 90.30, 47.35),
     "jiangjunshan": (87.95, 47.70, 88.35, 47.98),

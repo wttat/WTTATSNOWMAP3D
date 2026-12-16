@@ -3,8 +3,10 @@ export type ResortId =
   | 'genting'
   | 'thaiwoo'
   | 'fulong'
+  | 'xueruyi'
   | 'beidahu'
   | 'songhuahu'
+  | 'changbaishan'
   | 'jikepulin'
   | 'koktokay'
   | 'jiangjunshan'
@@ -17,7 +19,7 @@ export type LiftType = 'gondola' | 'chair_lift' | 'mixed_lift' | 'magic_carpet' 
 export type TrailColorMode = 'difficulty' | 'slope';
 export type TerrainLayerMode = 'winter' | 'satellite' | 'slope';
 export type CameraPreset = 'overview' | 'summit' | 'topDown';
-export type DifficultyFilter = 'all' | 'beginner' | 'intermediate' | 'advanced' | 'lit';
+export type DifficultyFilter = 'all' | 'beginner' | 'intermediate' | 'advanced' | 'expert' | 'lit';
 
 export interface ManifestResortEntry {
   id: ResortId;

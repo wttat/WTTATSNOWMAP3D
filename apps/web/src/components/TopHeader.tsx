@@ -27,6 +27,7 @@ const RESORT_REGIONS: ResortRegionGroup[] = [
       { id: 'genting', short: '云顶', nameZh: '云顶滑雪公园', tagline: '冬奥赛场 · 加热防风缆车' },
       { id: 'thaiwoo', short: '太舞', nameZh: '太舞滑雪小镇', tagline: '玉石梁主峰 · 504m落差' },
       { id: 'fulong', short: '富龙', nameZh: '富龙滑雪场', tagline: '紧邻城区 · 招牌夜场灯光' },
+      { id: 'xueruyi', short: '雪如意', nameZh: '雪如意滑雪场', tagline: '冬奥跳台地标 · 31km超长雪道' },
     ],
   },
   {
@@ -36,6 +37,7 @@ const RESORT_REGIONS: ResortRegionGroup[] = [
     resorts: [
       { id: 'beidahu', short: '北大湖', nameZh: '北大湖滑雪度假区', tagline: '889m超大落差 · 竞赛级粉雪' },
       { id: 'songhuahu', short: '松花湖', nameZh: '万科松花湖度假区', tagline: '590m落差 · 罗曼蒂克大道' },
+      { id: 'changbaishan', short: '长白山', nameZh: '长白山国际度假区', tagline: '港湾无风雪场 · 9索森林粉雪' },
     ],
   },
   {

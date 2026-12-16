@@ -1,0 +1,17 @@
+id: changbaishan
+nameZh: 长白山国际度假区
+nameEn: Changbaishan International Resort
+tagline: 港湾式无风雪场 · 9条索道 · 长白山森林粉雪
+region: 吉林省 · 白山市抚松县
+utmZone: 52
+verticalExaggeration: 1.22
+paddingM: 950
+nightSkiing: true
+cameraAzimuthDeg: 25
+cameraElevationDeg: 34
+liftNameOverrides: {}
+unnamedLiftLabels:
+  gondola: "高速箱式缆车"
+  chair_lift: "高速吊椅"
+  magic_carpet: "小镇教学魔毯"
+runOverrides: {}

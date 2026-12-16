@@ -1,0 +1,17 @@
+id: xueruyi
+nameZh: 雪如意滑雪场
+nameEn: Snow Ruyi Ski Resort
+tagline: 冬奥国家跳台中心地标 · 456m落差 · 宽阔新锐雪道
+region: 河北张家口 · 崇礼
+utmZone: 50
+verticalExaggeration: 1.22
+paddingM: 900
+nightSkiing: false
+cameraAzimuthDeg: 35
+cameraElevationDeg: 34
+liftNameOverrides: {}
+unnamedLiftLabels:
+  gondola: "高速箱式缆车"
+  chair_lift: "高速吊椅"
+  magic_carpet: "初级区魔毯"
+runOverrides: {}
