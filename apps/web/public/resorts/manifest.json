@@ -1,38 +1,38 @@
 {
   "schemaVersion": "1.0.0",
   "builtAt": "2026-12-16",
-  "attribution": "Data from OpenSkiData / OpenSkiMap.org, © OpenStreetMap contributors (ODbL), Skimap.org, Who's On First, © Mapterhorn; Elevation via AWS Terrain Tiles.",
+  "attribution": "Data from OpenSkiData / OpenSkiMap.org, © OpenStreetMap contributors (ODbL), Skimap.org, Who's On First; Elevation via Mapterhorn (Copernicus GLO-30).",
   "resorts": [
     {
       "id": "wanlong",
       "nameZh": "万龙度假天堂",
       "nameEn": "Wanlong Paradise Resort",
       "tagline": "高级道云集 · 粉雪天堂 · 最长雪季",
-      "minElevM": 1538,
-      "maxElevM": 2102,
-      "verticalDropM": 564,
+      "minElevM": 1534,
+      "maxElevM": 2105,
+      "verticalDropM": 571,
       "runCount": 32,
       "totalRunLengthKm": 32.4,
       "liftCount": 9,
       "aerialLiftCount": 8,
       "nightSkiing": false,
-      "bundleBytes": 6267925,
+      "bundleBytes": 5715049,
       "files": {
         "resort.json": {
-          "bytes": 233645,
-          "sha256": "d654a3955fd5321e"
+          "bytes": 233675,
+          "sha256": "e5b1b47db037b169"
         },
         "terrain.glb": {
-          "bytes": 2145564,
-          "sha256": "ee62913546b77167"
+          "bytes": 1693980,
+          "sha256": "6ab45db351c7e0c0"
         },
         "albedo.webp": {
-          "bytes": 57396,
-          "sha256": "c384d4eaa733b92d"
+          "bytes": 44240,
+          "sha256": "0eeae1252afc17c8"
         },
         "slope.webp": {
-          "bytes": 253098,
-          "sha256": "d832a99c9f44bc25"
+          "bytes": 164932,
+          "sha256": "465314b0e77c1131"
         },
         "satellite.webp": {
           "bytes": 3578222,
@@ -46,30 +46,30 @@
       "nameEn": "Genting Resort Secret Garden",
       "tagline": "2022冬奥赛场 · 加热防风罩高速缆车 · 全地形公园",
       "minElevM": 1657,
-      "maxElevM": 2101,
-      "verticalDropM": 444,
+      "maxElevM": 2103,
+      "verticalDropM": 446,
       "runCount": 34,
       "totalRunLengthKm": 28.7,
       "liftCount": 7,
       "aerialLiftCount": 6,
       "nightSkiing": true,
-      "bundleBytes": 6010746,
+      "bundleBytes": 5461963,
       "files": {
         "resort.json": {
-          "bytes": 203484,
-          "sha256": "672df2720b20d83d"
+          "bytes": 203373,
+          "sha256": "8526d7277b259996"
         },
         "terrain.glb": {
-          "bytes": 2145560,
-          "sha256": "28c1af5645e89d42"
+          "bytes": 1693976,
+          "sha256": "0b4e750e1e1b710e"
         },
         "albedo.webp": {
-          "bytes": 47262,
-          "sha256": "2ba766c38f59c0f2"
+          "bytes": 37752,
+          "sha256": "88f4e9fa194a882b"
         },
         "slope.webp": {
-          "bytes": 232728,
-          "sha256": "dc1abd85f0421802"
+          "bytes": 145150,
+          "sha256": "46bef50150597c76"
         },
         "satellite.webp": {
           "bytes": 3381712,
@@ -82,31 +82,31 @@
       "nameZh": "太舞滑雪小镇",
       "nameEn": "Thaiwoo Ski Resort",
       "tagline": "崇礼主峰玉石梁 · 510m大落差 · 舞步命名雪道",
-      "minElevM": 1657,
-      "maxElevM": 2161,
-      "verticalDropM": 504,
+      "minElevM": 1655,
+      "maxElevM": 2158,
+      "verticalDropM": 503,
       "runCount": 24,
       "totalRunLengthKm": 18.6,
       "liftCount": 10,
       "aerialLiftCount": 4,
       "nightSkiing": true,
-      "bundleBytes": 5139892,
+      "bundleBytes": 4587132,
       "files": {
         "resort.json": {
-          "bytes": 137744,
-          "sha256": "22e49a27be81fcc2"
+          "bytes": 137408,
+          "sha256": "abf8becbd6e2d3e2"
         },
         "terrain.glb": {
-          "bytes": 2145568,
-          "sha256": "7a85adc931cadcbd"
+          "bytes": 1693980,
+          "sha256": "3553424c64d286fd"
         },
         "albedo.webp": {
-          "bytes": 51636,
-          "sha256": "3789df3c95dd1405"
+          "bytes": 35000,
+          "sha256": "92387d0a967a9759"
         },
         "slope.webp": {
-          "bytes": 212006,
-          "sha256": "78e8446f965585a7"
+          "bytes": 127806,
+          "sha256": "ec2192eff9c5571b"
         },
         "satellite.webp": {
           "bytes": 2592938,
@@ -120,30 +120,30 @@
       "nameEn": "Fulong Ski Resort",
       "tagline": "紧邻崇礼城区 · 招牌夜场灯光 · 地形公园友好",
       "minElevM": 1294,
-      "maxElevM": 1714,
-      "verticalDropM": 420,
+      "maxElevM": 1722,
+      "verticalDropM": 428,
       "runCount": 36,
       "totalRunLengthKm": 20.5,
       "liftCount": 9,
       "aerialLiftCount": 4,
       "nightSkiing": true,
-      "bundleBytes": 4828840,
+      "bundleBytes": 4322544,
       "files": {
         "resort.json": {
-          "bytes": 162046,
-          "sha256": "bd1cecd5161087e1"
+          "bytes": 161966,
+          "sha256": "141685d6a6081d8c"
         },
         "terrain.glb": {
-          "bytes": 2145560,
-          "sha256": "e67fbeab77d7c4ec"
+          "bytes": 1693976,
+          "sha256": "ed80d1a9765142ae"
         },
         "albedo.webp": {
-          "bytes": 50896,
-          "sha256": "09cf0d79fb08b3c0"
+          "bytes": 44824,
+          "sha256": "6785f45dd9912980"
         },
         "slope.webp": {
-          "bytes": 189834,
-          "sha256": "7d2b7a9545665898"
+          "bytes": 141274,
+          "sha256": "85c7e73aee76d507"
         },
         "satellite.webp": {
           "bytes": 2280504,
@@ -156,31 +156,31 @@
       "nameZh": "雪如意滑雪场",
       "nameEn": "Snow Ruyi Ski Resort",
       "tagline": "冬奥国家跳台中心地标 · 456m落差 · 宽阔新锐雪道",
-      "minElevM": 1666,
-      "maxElevM": 2123,
-      "verticalDropM": 457,
+      "minElevM": 1664,
+      "maxElevM": 2119,
+      "verticalDropM": 455,
       "runCount": 29,
       "totalRunLengthKm": 32.1,
       "liftCount": 7,
       "aerialLiftCount": 5,
       "nightSkiing": false,
-      "bundleBytes": 5596721,
+      "bundleBytes": 5042314,
       "files": {
         "resort.json": {
-          "bytes": 200687,
-          "sha256": "01372d5571abfc86"
+          "bytes": 200680,
+          "sha256": "82857269079a5174"
         },
         "terrain.glb": {
-          "bytes": 2145564,
-          "sha256": "1cdf846274c5a1fe"
+          "bytes": 1693980,
+          "sha256": "e55a461c78da11e3"
         },
         "albedo.webp": {
-          "bytes": 48274,
-          "sha256": "9668530faa5bc027"
+          "bytes": 38270,
+          "sha256": "d9e511cb4c203ce3"
         },
         "slope.webp": {
-          "bytes": 231496,
-          "sha256": "665068f7f33f752c"
+          "bytes": 138684,
+          "sha256": "aca4fdfdae9edd4d"
         },
         "satellite.webp": {
           "bytes": 2970700,
@@ -193,31 +193,31 @@
       "nameZh": "金山岭滑雪场",
       "nameEn": "Jinshanling Ski Resort",
       "tagline": "河北承德滦平 · 517m落差 · 银河高级道群",
-      "minElevM": 1138,
-      "maxElevM": 1655,
-      "verticalDropM": 517,
+      "minElevM": 1132,
+      "maxElevM": 1657,
+      "verticalDropM": 525,
       "runCount": 19,
       "totalRunLengthKm": 19.2,
       "liftCount": 2,
       "aerialLiftCount": 2,
       "nightSkiing": false,
-      "bundleBytes": 4936527,
+      "bundleBytes": 4398029,
       "files": {
         "resort.json": {
-          "bytes": 116467,
-          "sha256": "2933ced995030f98"
+          "bytes": 116459,
+          "sha256": "d8efe32f0f303bd2"
         },
         "terrain.glb": {
-          "bytes": 2145556,
-          "sha256": "b7eaa34e3a1a3a13"
+          "bytes": 1693972,
+          "sha256": "6457b6d86d948821"
         },
         "albedo.webp": {
-          "bytes": 67986,
-          "sha256": "78e23fe178a52e9b"
+          "bytes": 49940,
+          "sha256": "68d640f0509fac30"
         },
         "slope.webp": {
-          "bytes": 213360,
-          "sha256": "47bead3d146e4813"
+          "bytes": 144500,
+          "sha256": "da7a3ae5e97b64a0"
         },
         "satellite.webp": {
           "bytes": 2393158,
@@ -230,31 +230,31 @@
       "nameZh": "北大湖滑雪度假区",
       "nameEn": "Beidahu Ski Resort",
       "tagline": "889m超大落差 · 雾凇粉雪 · 亚洲顶级竞赛雪场",
-      "minElevM": 504,
-      "maxElevM": 1390,
-      "verticalDropM": 886,
+      "minElevM": 506,
+      "maxElevM": 1397,
+      "verticalDropM": 891,
       "runCount": 74,
       "totalRunLengthKm": 63.0,
       "liftCount": 20,
       "aerialLiftCount": 16,
       "nightSkiing": true,
-      "bundleBytes": 6062168,
+      "bundleBytes": 6004899,
       "files": {
         "resort.json": {
-          "bytes": 435830,
-          "sha256": "3031e1cc7908616c"
+          "bytes": 435649,
+          "sha256": "5d06de7e0deeb4fc"
         },
         "terrain.glb": {
           "bytes": 2843304,
-          "sha256": "f93b11e3bc0fac6c"
+          "sha256": "6608a4a5bc61b1e8"
         },
         "albedo.webp": {
-          "bytes": 56446,
-          "sha256": "8b6b3bcacccdac11"
+          "bytes": 50130,
+          "sha256": "66f386fd0da56db5"
         },
         "slope.webp": {
-          "bytes": 231220,
-          "sha256": "9ebf0bd70059b98c"
+          "bytes": 180448,
+          "sha256": "8eceffb1e9bad6b6"
         },
         "satellite.webp": {
           "bytes": 2495368,
@@ -267,31 +267,31 @@
       "nameZh": "万科松花湖度假区",
       "nameEn": "Vanke Songhua Lake Resort",
       "tagline": "590m落差 · 5.2km罗曼蒂克大道 · 雾凇林海",
-      "minElevM": 315,
-      "maxElevM": 906,
-      "verticalDropM": 591,
+      "minElevM": 316,
+      "maxElevM": 909,
+      "verticalDropM": 593,
       "runCount": 51,
       "totalRunLengthKm": 38.2,
       "liftCount": 15,
       "aerialLiftCount": 7,
       "nightSkiing": true,
-      "bundleBytes": 4794371,
+      "bundleBytes": 4291517,
       "files": {
         "resort.json": {
-          "bytes": 269531,
-          "sha256": "2f64c4eb9baea74d"
+          "bytes": 269365,
+          "sha256": "924d9065a79ca720"
         },
         "terrain.glb": {
-          "bytes": 2145556,
-          "sha256": "7d82665b97f1a53d"
+          "bytes": 1693972,
+          "sha256": "79699457c6be78ba"
         },
         "albedo.webp": {
-          "bytes": 38692,
-          "sha256": "f3e6dcacc09bd8fd"
+          "bytes": 36394,
+          "sha256": "8c7dcb62ab2b604d"
         },
         "slope.webp": {
-          "bytes": 169008,
-          "sha256": "127913b96cbf597d"
+          "bytes": 120202,
+          "sha256": "1f6aee59691e361c"
         },
         "satellite.webp": {
           "bytes": 2171584,
@@ -304,31 +304,31 @@
       "nameZh": "长白山国际度假区",
       "nameEn": "Changbaishan International Resort",
       "tagline": "港湾式无风雪场 · 9条索道 · 长白山森林粉雪",
-      "minElevM": 843,
-      "maxElevM": 1208,
-      "verticalDropM": 365,
+      "minElevM": 838,
+      "maxElevM": 1205,
+      "verticalDropM": 367,
       "runCount": 26,
       "totalRunLengthKm": 20.6,
       "liftCount": 9,
       "aerialLiftCount": 6,
       "nightSkiing": true,
-      "bundleBytes": 5159810,
+      "bundleBytes": 4676259,
       "files": {
         "resort.json": {
-          "bytes": 149846,
-          "sha256": "c5115a0622f85d53"
+          "bytes": 149855,
+          "sha256": "8b380674ee477aa3"
         },
         "terrain.glb": {
-          "bytes": 2145556,
-          "sha256": "fc9e18ac7aec0a56"
+          "bytes": 1693972,
+          "sha256": "e50b8c6ee5cf1147"
         },
         "albedo.webp": {
-          "bytes": 37264,
-          "sha256": "cfeaac81b8c4a9a9"
+          "bytes": 34280,
+          "sha256": "91be4dbdbc74d197"
         },
         "slope.webp": {
-          "bytes": 144334,
-          "sha256": "cfd3bdb99728be1c"
+          "bytes": 115342,
+          "sha256": "5941eadac72167ff"
         },
         "satellite.webp": {
           "bytes": 2682810,
@@ -341,31 +341,31 @@
       "nameZh": "禾木吉克普林国际滑雪度假区",
       "nameEn": "Hemu Jikepulin Ski Resort",
       "tagline": "1380m中国最大落差 · 阿勒泰超长粉雪季 · 68km雪道",
-      "minElevM": 1381,
-      "maxElevM": 2755,
-      "verticalDropM": 1374,
+      "minElevM": 1385,
+      "maxElevM": 2765,
+      "verticalDropM": 1380,
       "runCount": 75,
-      "totalRunLengthKm": 88.7,
+      "totalRunLengthKm": 88.8,
       "liftCount": 19,
       "aerialLiftCount": 16,
       "nightSkiing": false,
-      "bundleBytes": 5576363,
+      "bundleBytes": 5474904,
       "files": {
         "resort.json": {
-          "bytes": 561555,
-          "sha256": "7eca0f4caae2f734"
+          "bytes": 561596,
+          "sha256": "18c1c3778c15e36d"
         },
         "terrain.glb": {
-          "bytes": 2843312,
-          "sha256": "3a5654e4f6f6e869"
+          "bytes": 2843308,
+          "sha256": "b495e5eb819ec5e6"
         },
         "albedo.webp": {
-          "bytes": 80394,
-          "sha256": "4b3259976657b157"
+          "bytes": 60382,
+          "sha256": "1fd4c35a7c7a580d"
         },
         "slope.webp": {
-          "bytes": 237308,
-          "sha256": "906b5b68d8ec8e59"
+          "bytes": 155824,
+          "sha256": "717413e03333c2c1"
         },
         "satellite.webp": {
           "bytes": 1853794,
@@ -378,31 +378,31 @@
       "nameZh": "可可托海国际滑雪度假区",
       "nameEn": "Koktokay Ski Resort",
       "tagline": "3077m海拔 · 1213m超大落差 · 超长雪季粉雪天堂",
-      "minElevM": 1673,
-      "maxElevM": 3071,
-      "verticalDropM": 1398,
+      "minElevM": 1677,
+      "maxElevM": 3076,
+      "verticalDropM": 1399,
       "runCount": 40,
       "totalRunLengthKm": 80.9,
       "liftCount": 9,
       "aerialLiftCount": 8,
       "nightSkiing": false,
-      "bundleBytes": 7797041,
+      "bundleBytes": 7708271,
       "files": {
         "resort.json": {
-          "bytes": 413759,
-          "sha256": "abe89cea51d55c1b"
+          "bytes": 413771,
+          "sha256": "6d3a07ebd98a3e0d"
         },
         "terrain.glb": {
           "bytes": 2843308,
-          "sha256": "0d0f8edb300e583a"
+          "sha256": "bb02fd5e9e123ef4"
         },
         "albedo.webp": {
-          "bytes": 62712,
-          "sha256": "0b5005b82ace0d5c"
+          "bytes": 52178,
+          "sha256": "435dccb90c76198c"
         },
         "slope.webp": {
-          "bytes": 270956,
-          "sha256": "060d724b750d9e37"
+          "bytes": 192708,
+          "sha256": "4d051d9fdd0ded6a"
         },
         "satellite.webp": {
           "bytes": 4206306,
@@ -415,31 +415,31 @@
       "nameZh": "将军山国际滑雪度假区",
       "nameEn": "Jiangjunshan Ski Resort",
       "tagline": "城市中心高山雪场 · 绝美夕阳雪景 · 丰富夜场",
-      "minElevM": 849,
-      "maxElevM": 1309,
-      "verticalDropM": 460,
+      "minElevM": 848,
+      "maxElevM": 1318,
+      "verticalDropM": 470,
       "runCount": 27,
       "totalRunLengthKm": 27.2,
       "liftCount": 15,
       "aerialLiftCount": 9,
       "nightSkiing": true,
-      "bundleBytes": 5433330,
+      "bundleBytes": 4964300,
       "files": {
         "resort.json": {
-          "bytes": 190814,
-          "sha256": "7f2f478d4d1e4528"
+          "bytes": 191192,
+          "sha256": "07ac23ffd7300ab6"
         },
         "terrain.glb": {
-          "bytes": 2145564,
-          "sha256": "5d1cf11dd8c40ff8"
+          "bytes": 1693980,
+          "sha256": "ccd93e0b733ac691"
         },
         "albedo.webp": {
-          "bytes": 48718,
-          "sha256": "8700b2a2f6cfc217"
+          "bytes": 47340,
+          "sha256": "747a289a6dcd7869"
         },
         "slope.webp": {
-          "bytes": 202530,
-          "sha256": "fcf49ade1a593779"
+          "bytes": 186084,
+          "sha256": "02f8b59b13e1ea8b"
         },
         "satellite.webp": {
           "bytes": 2845704,
@@ -452,31 +452,31 @@
       "nameZh": "丝绸之路山地度假区",
       "nameEn": "Silk Road Mountain Resort",
       "tagline": "天山阳光雪场 · 艾文大道高级道 · 乌鲁木齐近郊",
-      "minElevM": 1856,
-      "maxElevM": 2940,
-      "verticalDropM": 1084,
+      "minElevM": 1854,
+      "maxElevM": 2945,
+      "verticalDropM": 1091,
       "runCount": 14,
       "totalRunLengthKm": 17.2,
       "liftCount": 8,
       "aerialLiftCount": 6,
       "nightSkiing": true,
-      "bundleBytes": 5727188,
+      "bundleBytes": 5655237,
       "files": {
         "resort.json": {
-          "bytes": 120330,
-          "sha256": "b54518bc4b61ffe1"
+          "bytes": 120243,
+          "sha256": "4d0ea9abf9b64f5c"
         },
         "terrain.glb": {
-          "bytes": 2843312,
-          "sha256": "890669c019f9d64d"
+          "bytes": 2843308,
+          "sha256": "3c9908f734fc3c57"
         },
         "albedo.webp": {
-          "bytes": 90926,
-          "sha256": "eb0c80c483cb741d"
+          "bytes": 75540,
+          "sha256": "5b2817537dcd6bf7"
         },
         "slope.webp": {
-          "bytes": 259694,
-          "sha256": "cec48b776496dce2"
+          "bytes": 203220,
+          "sha256": "ed2d762e70c85a86"
         },
         "satellite.webp": {
           "bytes": 2412926,

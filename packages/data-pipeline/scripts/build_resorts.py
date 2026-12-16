@@ -4,7 +4,7 @@ bundles for configured ski resorts.
 Inputs:
   - packages/data-pipeline/cache/openskidata_resorts.json  (from fetch_openskidata.py)
   - packages/data-pipeline/overrides/<slug>.yaml
-  - AWS Terrarium zoom-13 elevation tiles (downloaded & cached locally)
+  - Mapterhorn zoom-12 (512px Copernicus GLO-30) elevation tiles (with AWS Terrarium Z13 fallback)
 
 Outputs (to apps/web/public/resorts/):
   - manifest.json
@@ -35,9 +35,12 @@ CURL_BIN = shutil.which("curl.exe") or shutil.which("curl") or "curl"
 PIPELINE_DIR = Path(__file__).resolve().parent.parent
 CACHE_DIR = PIPELINE_DIR / "cache"
 TILE_CACHE_DIR = CACHE_DIR / "terrarium" / "13"
+MAPTERHORN_CACHE_DIR = CACHE_DIR / "mapterhorn" / "12"
 OVERRIDES_DIR = PIPELINE_DIR / "overrides"
 OUT_ROOT = PIPELINE_DIR.parent.parent / "apps" / "web" / "public" / "resorts"
 
+MAPTERHORN_URL = "https://tiles.mapterhorn.com/{z}/{x}/{y}.webp"
+MAPTERHORN_ZOOM = 12  # 512x512 Terrarium-encoded WebP (Copernicus GLO-30, equivalent ground resolution to 256px Z13)
 TERRARIUM_URL = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
 TERRARIUM_ZOOM = 13
 GRID_SIZE = 193  # 193x193 vertices -> 73,728 terrain triangles (fast & crisp on iOS)
@@ -162,6 +165,25 @@ def latlon_to_tile_float(lat_deg: np.ndarray, lon_deg: np.ndarray, zoom: int) ->
     return xt, yt
 
 
+def fetch_mapterhorn_tile(z: int, x: int, y: int) -> np.ndarray:
+    MAPTERHORN_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    tile_path = MAPTERHORN_CACHE_DIR / f"{x}_{y}.webp"
+    if not tile_path.exists() or tile_path.stat().st_size < 1000:
+        url = MAPTERHORN_URL.format(z=z, x=x, y=y)
+        res = subprocess.run(
+            [CURL_BIN, "-sSLf", "--max-time", "30", "-o", str(tile_path), url],
+            capture_output=True,
+            text=True,
+        )
+        if res.returncode != 0 or not tile_path.exists() or tile_path.stat().st_size < 1000:
+            if tile_path.exists():
+                tile_path.unlink(missing_ok=True)
+            raise RuntimeError(f"Failed to download Mapterhorn tile {url}: {res.stderr}")
+
+    rgb = np.asarray(Image.open(tile_path).convert("RGB"), dtype=np.float64)
+    return (rgb[:, :, 0] * 256.0 + rgb[:, :, 1] + rgb[:, :, 2] / 256.0) - 32768.0
+
+
 def fetch_terrarium_tile(z: int, x: int, y: int) -> np.ndarray:
     TILE_CACHE_DIR.mkdir(parents=True, exist_ok=True)
     tile_path = TILE_CACHE_DIR / f"{x}_{y}.png"
@@ -252,7 +274,7 @@ def sample_dem_grid(
     half_w: float,
     half_d: float,
     size: int,
-    blur_sigma: float = 0.85,
+    blur_sigma: float = 0.55,
     utm_zone: int = 50,
 ) -> np.ndarray:
     xs = np.linspace(-half_w, half_w, size)
@@ -262,42 +284,51 @@ def sample_dem_grid(
     nn = origin_n - zz
 
     lat_grid, lon_grid = utm_to_latlon_grid(ee, nn, utm_zone)
-    xt_f, yt_f = latlon_to_tile_float(lat_grid, lon_grid, TERRARIUM_ZOOM)
 
-    tx_min = int(math.floor(float(xt_f.min())))
-    tx_max = int(math.floor(float(xt_f.max())))
-    ty_min = int(math.floor(float(yt_f.min())))
-    ty_max = int(math.floor(float(yt_f.max())))
+    # Prefer Mapterhorn Z12 (512x512 Copernicus GLO-30) and automatically fall back to AWS Terrarium Z13 if unavailable
+    def sample_from_provider(zoom: int, tile_px: int, fetcher) -> np.ndarray:
+        xt_f, yt_f = latlon_to_tile_float(lat_grid, lon_grid, zoom)
+        tx_min = int(math.floor(float(xt_f.min())))
+        tx_max = int(math.floor(float(xt_f.max())))
+        ty_min = int(math.floor(float(yt_f.min())))
+        ty_max = int(math.floor(float(yt_f.max())))
 
-    mosaic_w = (tx_max - tx_min + 1) * 256
-    mosaic_h = (ty_max - ty_min + 1) * 256
-    mosaic = np.zeros((mosaic_h, mosaic_w), dtype=np.float64)
+        mosaic_w = (tx_max - tx_min + 1) * tile_px
+        mosaic_h = (ty_max - ty_min + 1) * tile_px
+        mosaic = np.zeros((mosaic_h, mosaic_w), dtype=np.float64)
 
-    for ty in range(ty_min, ty_max + 1):
-        for tx in range(tx_min, tx_max + 1):
-            tile = fetch_terrarium_tile(TERRARIUM_ZOOM, tx, ty)
-            ox = (tx - tx_min) * 256
-            oy = (ty - ty_min) * 256
-            mosaic[oy : oy + 256, ox : ox + 256] = tile
+        for ty in range(ty_min, ty_max + 1):
+            for tx in range(tx_min, tx_max + 1):
+                tile = fetcher(zoom, tx, ty)
+                ox = (tx - tx_min) * tile_px
+                oy = (ty - ty_min) * tile_px
+                mosaic[oy : oy + tile_px, ox : ox + tile_px] = tile
 
-    px = (xt_f - tx_min) * 256.0 - 0.5
-    py = (yt_f - ty_min) * 256.0 - 0.5
-    px = np.clip(px, 0.0, mosaic_w - 1.0001)
-    py = np.clip(py, 0.0, mosaic_h - 1.0001)
+        px = (xt_f - tx_min) * float(tile_px) - 0.5
+        py = (yt_f - ty_min) * float(tile_px) - 0.5
+        px = np.clip(px, 0.0, mosaic_w - 1.0001)
+        py = np.clip(py, 0.0, mosaic_h - 1.0001)
 
-    x0 = np.floor(px).astype(np.int32)
-    y0 = np.floor(py).astype(np.int32)
-    x1 = np.minimum(x0 + 1, mosaic_w - 1)
-    y1 = np.minimum(y0 + 1, mosaic_h - 1)
-    fx = px - x0
-    fy = py - y0
+        x0 = np.floor(px).astype(np.int32)
+        y0 = np.floor(py).astype(np.int32)
+        x1 = np.minimum(x0 + 1, mosaic_w - 1)
+        y1 = np.minimum(y0 + 1, mosaic_h - 1)
+        fx = px - x0
+        fy = py - y0
 
-    sampled = (
-        mosaic[y0, x0] * (1.0 - fx) * (1.0 - fy)
-        + mosaic[y0, x1] * fx * (1.0 - fy)
-        + mosaic[y1, x0] * (1.0 - fx) * fy
-        + mosaic[y1, x1] * fx * fy
-    )
+        return (
+            mosaic[y0, x0] * (1.0 - fx) * (1.0 - fy)
+            + mosaic[y0, x1] * fx * (1.0 - fy)
+            + mosaic[y1, x0] * (1.0 - fx) * fy
+            + mosaic[y1, x1] * fx * fy
+        )
+
+    try:
+        sampled = sample_from_provider(MAPTERHORN_ZOOM, 512, fetch_mapterhorn_tile)
+    except Exception as exc:
+        print(f"[dem] Mapterhorn unavailable ({exc}); falling back to AWS Terrarium Z13", flush=True)
+        sampled = sample_from_provider(TERRARIUM_ZOOM, 256, fetch_terrarium_tile)
+
     return gaussian_blur_2d(sampled, sigma=blur_sigma)
 
 
@@ -1035,9 +1066,9 @@ def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
 
     # Use denser 251x251 mesh (65,009 verts incl. skirt — fits uint16 indices cleanly!) on mega-resorts (>6.5km)
     mesh_grid_size = 251 if (half_ext * 2.0) > 6500.0 else GRID_SIZE
-    mesh_blur = 0.55 if mesh_grid_size > GRID_SIZE else 0.85
+    mesh_blur = 0.35 if mesh_grid_size > GRID_SIZE else 0.55
     print(
-        f"[build:{slug}] UTM {utm_zone}N · Sampling AWS Terrarium DEM "
+        f"[build:{slug}] UTM {utm_zone}N · Sampling Mapterhorn GLO-30 DEM "
         f"({half_w*2:.0f}m x {half_d*2:.0f}m, {mesh_grid_size}x{mesh_grid_size} grid)...",
         flush=True,
     )
@@ -1460,7 +1491,7 @@ def main() -> None:
     manifest = {
         "schemaVersion": "1.0.0",
         "builtAt": "2026-12-16",
-        "attribution": "Data from OpenSkiData / OpenSkiMap.org, © OpenStreetMap contributors (ODbL), Skimap.org, Who's On First, © Mapterhorn; Elevation via AWS Terrain Tiles.",
+        "attribution": "Data from OpenSkiData / OpenSkiMap.org, © OpenStreetMap contributors (ODbL), Skimap.org, Who's On First; Elevation via Mapterhorn (Copernicus GLO-30).",
         "resorts": resorts_manifest,
     }
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")

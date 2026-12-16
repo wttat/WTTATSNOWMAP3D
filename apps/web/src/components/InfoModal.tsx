@@ -150,7 +150,7 @@ export function InfoModal() {
           <h4>数据许可与署名（ODbL）</h4>
           <p>
             {manifest?.attribution ??
-              'Data from OpenSkiData / OpenSkiMap.org, © OpenStreetMap contributors (ODbL), Skimap.org, Who\'s On First, © Mapterhorn; Elevation via AWS Terrain Tiles.'}{' '}
+              'Data from OpenSkiData / OpenSkiMap.org, © OpenStreetMap contributors (ODbL), Skimap.org, Who\'s On First; Elevation via Mapterhorn (Copernicus GLO-30).'}{' '}
             Satellite imagery © Esri World Imagery. Weather forecast by Open-Meteo.com (CC BY 4.0).
           </p>
           {resortData?.widthAttribution && (
