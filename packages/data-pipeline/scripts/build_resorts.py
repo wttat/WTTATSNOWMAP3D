@@ -1,0 +1,1232 @@
+"""Build 3D terrain (.glb + winter albedo & slope heatmap WebP) and resort.json
+bundles for Chongli's 4 major ski resorts (Wanlong, Genting, Thaiwoo, Fulong).
+
+Inputs:
+  - packages/data-pipeline/cache/chongli_openskidata.json  (from fetch_openskidata.py)
+  - packages/data-pipeline/overrides/<slug>.yaml
+  - AWS Terrarium zoom-13 elevation tiles (downloaded & cached locally)
+
+Outputs (to apps/web/public/resorts/):
+  - manifest.json
+  - <slug>/terrain.glb
+  - <slug>/albedo.webp
+  - <slug>/slope.webp
+  - <slug>/resort.json
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import re
+import struct
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import yaml
+from PIL import Image
+
+PIPELINE_DIR = Path(__file__).resolve().parent.parent
+CACHE_DIR = PIPELINE_DIR / "cache"
+TILE_CACHE_DIR = CACHE_DIR / "terrarium" / "13"
+OVERRIDES_DIR = PIPELINE_DIR / "overrides"
+OUT_ROOT = PIPELINE_DIR.parent.parent / "apps" / "web" / "public" / "resorts"
+
+TERRARIUM_URL = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
+TERRARIUM_ZOOM = 13
+GRID_SIZE = 193  # 193x193 vertices -> 73,728 terrain triangles (fast & crisp on iOS)
+TEX_SIZE = 1024  # 1024x1024 WebP textures (~80-180 KB each)
+
+# ---------------------------------------------------------------------------
+# WGS-84 <-> UTM Zone 50N (EPSG:32650) projection (pure math, sub-mm accuracy)
+# ---------------------------------------------------------------------------
+WGS84_A = 6378137.0
+WGS84_F = 1.0 / 298.257223563
+WGS84_E2 = WGS84_F * (2.0 - WGS84_F)
+WGS84_EP2 = WGS84_E2 / (1.0 - WGS84_E2)
+UTM_K0 = 0.9996
+UTM_LON0_DEG = 117.0  # Zone 50N central meridian (114E..120E)
+
+
+def latlon_to_utm50n(lat_deg: float, lon_deg: float) -> tuple[float, float]:
+    lat = math.radians(lat_deg)
+    lon = math.radians(lon_deg)
+    lon0 = math.radians(UTM_LON0_DEG)
+
+    sin_lat = math.sin(lat)
+    cos_lat = math.cos(lat)
+    tan_lat = math.tan(lat)
+
+    n = WGS84_A / math.sqrt(1.0 - WGS84_E2 * sin_lat * sin_lat)
+    t = tan_lat * tan_lat
+    c = WGS84_EP2 * cos_lat * cos_lat
+    a_coef = cos_lat * (lon - lon0)
+
+    e2 = WGS84_E2
+    e4 = e2 * e2
+    e6 = e4 * e2
+    m = WGS84_A * (
+        (1.0 - e2 / 4.0 - 3.0 * e4 / 64.0 - 5.0 * e6 / 256.0) * lat
+        - (3.0 * e2 / 8.0 + 3.0 * e4 / 32.0 + 45.0 * e6 / 1024.0) * math.sin(2.0 * lat)
+        + (15.0 * e4 / 256.0 + 45.0 * e6 / 1024.0) * math.sin(4.0 * lat)
+        - (35.0 * e6 / 3072.0) * math.sin(6.0 * lat)
+    )
+
+    easting = 500000.0 + UTM_K0 * n * (
+        a_coef
+        + (1.0 - t + c) * (a_coef**3) / 6.0
+        + (5.0 - 18.0 * t + t * t + 72.0 * c - 58.0 * WGS84_EP2) * (a_coef**5) / 120.0
+    )
+    northing = UTM_K0 * (
+        m
+        + n
+        * tan_lat
+        * (
+            a_coef * a_coef / 2.0
+            + (5.0 - t + 9.0 * c + 4.0 * c * c) * (a_coef**4) / 24.0
+            + (61.0 - 58.0 * t + t * t + 600.0 * c - 330.0 * WGS84_EP2) * (a_coef**6) / 720.0
+        )
+    )
+    return easting, northing
+
+
+def utm50n_to_latlon_grid(easting: np.ndarray, northing: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Vectorized inverse UTM 50N -> WGS-84 (lat_deg, lon_deg)."""
+    x = easting - 500000.0
+    y = northing
+    e2 = WGS84_E2
+    e4 = e2 * e2
+    e6 = e4 * e2
+    e1 = (1.0 - math.sqrt(1.0 - e2)) / (1.0 + math.sqrt(1.0 - e2))
+
+    m = y / UTM_K0
+    mu = m / (WGS84_A * (1.0 - e2 / 4.0 - 3.0 * e4 / 64.0 - 5.0 * e6 / 256.0))
+    phi1 = (
+        mu
+        + (3.0 * e1 / 2.0 - 27.0 * (e1**3) / 32.0) * np.sin(2.0 * mu)
+        + (21.0 * e1 * e1 / 16.0 - 55.0 * (e1**4) / 32.0) * np.sin(4.0 * mu)
+        + (151.0 * (e1**3) / 96.0) * np.sin(6.0 * mu)
+        + (1097.0 * (e1**4) / 512.0) * np.sin(8.0 * mu)
+    )
+
+    sin_p = np.sin(phi1)
+    cos_p = np.cos(phi1)
+    tan_p = np.tan(phi1)
+    n1 = WGS84_A / np.sqrt(1.0 - e2 * sin_p * sin_p)
+    r1 = WGS84_A * (1.0 - e2) / np.power(1.0 - e2 * sin_p * sin_p, 1.5)
+    t1 = tan_p * tan_p
+    c1 = WGS84_EP2 * cos_p * cos_p
+    d = x / (n1 * UTM_K0)
+
+    lat = phi1 - (n1 * tan_p / r1) * (
+        d * d / 2.0
+        - (5.0 + 3.0 * t1 + 10.0 * c1 - 4.0 * c1 * c1 - 9.0 * WGS84_EP2) * (d**4) / 24.0
+        + (61.0 + 90.0 * t1 + 298.0 * c1 + 45.0 * t1 * t1 - 252.0 * WGS84_EP2 - 3.0 * c1 * c1) * (d**6) / 720.0
+    )
+    lon = math.radians(UTM_LON0_DEG) + (
+        d
+        - (1.0 + 2.0 * t1 + c1) * (d**3) / 6.0
+        + (5.0 - 2.0 * c1 + 28.0 * t1 - 3.0 * c1 * c1 + 8.0 * WGS84_EP2 + 24.0 * t1 * t1) * (d**5) / 120.0
+    ) / cos_p
+
+    return np.degrees(lat), np.degrees(lon)
+
+
+# ---------------------------------------------------------------------------
+# AWS Terrarium DEM tile fetching & bilinear sampling
+# ---------------------------------------------------------------------------
+def latlon_to_tile_float(lat_deg: np.ndarray, lon_deg: np.ndarray, zoom: int) -> tuple[np.ndarray, np.ndarray]:
+    n = 2.0**zoom
+    xt = (lon_deg + 180.0) / 360.0 * n
+    lat_rad = np.radians(lat_deg)
+    yt = (1.0 - np.log(np.tan(lat_rad) + 1.0 / np.cos(lat_rad)) / math.pi) / 2.0 * n
+    return xt, yt
+
+
+def fetch_terrarium_tile(z: int, x: int, y: int) -> np.ndarray:
+    TILE_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    tile_path = TILE_CACHE_DIR / f"{x}_{y}.png"
+    if not tile_path.exists() or tile_path.stat().st_size < 1000:
+        url = TERRARIUM_URL.format(z=z, x=x, y=y)
+        res = subprocess.run(
+            ["curl.exe", "-sSL", "--max-time", "30", "-o", str(tile_path), url],
+            capture_output=True,
+            text=True,
+        )
+        if res.returncode != 0 or not tile_path.exists():
+            raise RuntimeError(f"Failed to download Terrarium tile {url}: {res.stderr}")
+
+    rgb = np.asarray(Image.open(tile_path).convert("RGB"), dtype=np.float64)
+    return (rgb[:, :, 0] * 256.0 + rgb[:, :, 1] + rgb[:, :, 2] / 256.0) - 32768.0
+
+
+def gaussian_blur_2d(arr: np.ndarray, sigma: float = 0.85) -> np.ndarray:
+    if sigma <= 0:
+        return arr.copy()
+    radius = max(1, int(math.ceil(3.0 * sigma)))
+    xs = np.arange(-radius, radius + 1, dtype=np.float64)
+    kernel = np.exp(-0.5 * (xs / sigma) ** 2)
+    kernel /= kernel.sum()
+
+    # Separable convolution with edge replication
+    pad_x = np.pad(arr, ((0, 0), (radius, radius)), mode="edge")
+    tmp = np.zeros_like(arr)
+    for k_i, w in enumerate(kernel):
+        tmp += w * pad_x[:, k_i : k_i + arr.shape[1]]
+
+    pad_y = np.pad(tmp, ((radius, radius), (0, 0)), mode="edge")
+    out = np.zeros_like(arr)
+    for k_i, w in enumerate(kernel):
+        out += w * pad_y[k_i : k_i + arr.shape[0], :]
+    return out
+
+
+class TerrainField:
+    """Unified smoothed metric heightfield for a single ski resort."""
+
+    def __init__(
+        self,
+        origin_e: float,
+        origin_n: float,
+        half_w: float,
+        half_d: float,
+        elev_grid: np.ndarray,
+        base_elev: float,
+        vertical_exaggeration: float,
+    ) -> None:
+        self.origin_e = origin_e
+        self.origin_n = origin_n
+        self.half_w = half_w  # x in [-half_w, +half_w]
+        self.half_d = half_d  # z in [-half_d, +half_d]
+        self.grid = elev_grid  # shape (ny, nx): row 0 is z = -half_d (North), row ny-1 is z = +half_d (South)
+        self.ny, self.nx = elev_grid.shape
+        self.base_elev = base_elev
+        self.vex = vertical_exaggeration
+
+    def sample_elev(self, x: float, z: float) -> float:
+        u = (x + self.half_w) / (2.0 * self.half_w) * (self.nx - 1)
+        v = (z + self.half_d) / (2.0 * self.half_d) * (self.ny - 1)
+        u = max(0.0, min(self.nx - 1.0001, u))
+        v = max(0.0, min(self.ny - 1.0001, v))
+        i0, j0 = int(math.floor(u)), int(math.floor(v))
+        i1, j1 = min(i0 + 1, self.nx - 1), min(j0 + 1, self.ny - 1)
+        fu, fv = u - i0, v - j0
+        h00 = self.grid[j0, i0]
+        h10 = self.grid[j0, i1]
+        h01 = self.grid[j1, i0]
+        h11 = self.grid[j1, i1]
+        return float((h00 * (1 - fu) + h10 * fu) * (1 - fv) + (h01 * (1 - fu) + h11 * fu) * fv)
+
+    def elev_to_y(self, elev_m: float) -> float:
+        return (elev_m - self.base_elev) * self.vex
+
+    def lonlat_to_local_xz(self, lon: float, lat: float) -> tuple[float, float]:
+        e, n = latlon_to_utm50n(lat, lon)
+        return e - self.origin_e, -(n - self.origin_n)
+
+
+def sample_dem_grid(
+    origin_e: float, origin_n: float, half_w: float, half_d: float, size: int, blur_sigma: float = 0.85
+) -> np.ndarray:
+    xs = np.linspace(-half_w, half_w, size)
+    zs = np.linspace(-half_d, half_d, size)  # -half_d = North, +half_d = South
+    xx, zz = np.meshgrid(xs, zs)
+    ee = origin_e + xx
+    nn = origin_n - zz
+
+    lat_grid, lon_grid = utm50n_to_latlon_grid(ee, nn)
+    xt_f, yt_f = latlon_to_tile_float(lat_grid, lon_grid, TERRARIUM_ZOOM)
+
+    tx_min = int(math.floor(float(xt_f.min())))
+    tx_max = int(math.floor(float(xt_f.max())))
+    ty_min = int(math.floor(float(yt_f.min())))
+    ty_max = int(math.floor(float(yt_f.max())))
+
+    mosaic_w = (tx_max - tx_min + 1) * 256
+    mosaic_h = (ty_max - ty_min + 1) * 256
+    mosaic = np.zeros((mosaic_h, mosaic_w), dtype=np.float64)
+
+    for ty in range(ty_min, ty_max + 1):
+        for tx in range(tx_min, tx_max + 1):
+            tile = fetch_terrarium_tile(TERRARIUM_ZOOM, tx, ty)
+            ox = (tx - tx_min) * 256
+            oy = (ty - ty_min) * 256
+            mosaic[oy : oy + 256, ox : ox + 256] = tile
+
+    px = (xt_f - tx_min) * 256.0 - 0.5
+    py = (yt_f - ty_min) * 256.0 - 0.5
+    px = np.clip(px, 0.0, mosaic_w - 1.0001)
+    py = np.clip(py, 0.0, mosaic_h - 1.0001)
+
+    x0 = np.floor(px).astype(np.int32)
+    y0 = np.floor(py).astype(np.int32)
+    x1 = np.minimum(x0 + 1, mosaic_w - 1)
+    y1 = np.minimum(y0 + 1, mosaic_h - 1)
+    fx = px - x0
+    fy = py - y0
+
+    sampled = (
+        mosaic[y0, x0] * (1.0 - fx) * (1.0 - fy)
+        + mosaic[y0, x1] * fx * (1.0 - fy)
+        + mosaic[y1, x0] * (1.0 - fx) * fy
+        + mosaic[y1, x1] * fx * fy
+    )
+    return gaussian_blur_2d(sampled, sigma=blur_sigma)
+
+
+# ---------------------------------------------------------------------------
+# glTF 2.0 (.glb) binary mesh exporter (terrain surface + solid diorama skirt)
+# ---------------------------------------------------------------------------
+def export_terrain_glb(field: TerrainField, out_path: Path) -> None:
+    ny, nx = field.ny, field.nx
+    xs = np.linspace(-field.half_w, field.half_w, nx, dtype=np.float32)
+    zs = np.linspace(-field.half_d, field.half_d, ny, dtype=np.float32)
+    xx, zz = np.meshgrid(xs, zs)
+    yy = ((field.grid - field.base_elev) * field.vex).astype(np.float32)
+
+    dx = (2.0 * field.half_w) / (nx - 1)
+    dz = (2.0 * field.half_d) / (ny - 1)
+    dy_dz, dy_dx = np.gradient(yy.astype(np.float64), dz, dx)
+    # Normal for y = f(x, z): (-df/dx, 1, -df/dz)
+    nx_arr = -dy_dx
+    ny_arr = np.ones_like(dy_dx)
+    nz_arr = -dy_dz
+    n_len = np.sqrt(nx_arr**2 + ny_arr**2 + nz_arr**2)
+    nx_arr = (nx_arr / n_len).astype(np.float32)
+    ny_arr = (ny_arr / n_len).astype(np.float32)
+    nz_arr = (nz_arr / n_len).astype(np.float32)
+
+    u_grid = np.linspace(0.0, 1.0, nx, dtype=np.float32)
+    v_grid = np.linspace(0.0, 1.0, ny, dtype=np.float32)
+    uu, vv = np.meshgrid(u_grid, v_grid)
+
+    top_pos = np.stack([xx, yy, zz], axis=-1).reshape(-1, 3)
+    top_norm = np.stack([nx_arr, ny_arr, nz_arr], axis=-1).reshape(-1, 3)
+    top_uv = np.stack([uu, vv], axis=-1).reshape(-1, 2)
+
+    # Top surface triangle indices (CCW when viewed from +Y)
+    j_idx, i_idx = np.meshgrid(np.arange(ny - 1, dtype=np.uint32), np.arange(nx - 1, dtype=np.uint32), indexing="ij")
+    v00 = (j_idx * nx + i_idx).ravel()
+    v10 = v00 + 1
+    v01 = v00 + nx
+    v11 = v01 + 1
+    tri1 = np.stack([v00, v01, v10], axis=-1)
+    tri2 = np.stack([v10, v01, v11], axis=-1)
+    top_indices = np.concatenate([tri1, tri2], axis=0).reshape(-1)
+
+    # Build clean alpine diorama pedestal skirt along all 4 outer edges
+    skirt_y = float(yy.min()) - 140.0
+    skirt_pos_list: list[np.ndarray] = []
+    skirt_norm_list: list[np.ndarray] = []
+    skirt_uv_list: list[np.ndarray] = []
+    skirt_idx_list: list[np.ndarray] = []
+    base_v = top_pos.shape[0]
+
+    def add_edge(edge_xyzu: list[tuple[float, float, float, float, float]], normal: tuple[float, float, float]) -> None:
+        nonlocal base_v
+        n_pts = len(edge_xyzu)
+        pos_arr = np.zeros((n_pts * 2, 3), dtype=np.float32)
+        norm_arr = np.zeros((n_pts * 2, 3), dtype=np.float32)
+        uv_arr = np.zeros((n_pts * 2, 2), dtype=np.float32)
+        for k, (ex, ey, ez, eu, ev) in enumerate(edge_xyzu):
+            pos_arr[2 * k] = (ex, ey, ez)
+            pos_arr[2 * k + 1] = (ex, skirt_y, ez)
+            norm_arr[2 * k] = normal
+            norm_arr[2 * k + 1] = normal
+            uv_arr[2 * k] = (eu, ev)
+            uv_arr[2 * k + 1] = (eu, ev)
+        idxs: list[int] = []
+        for k in range(n_pts - 1):
+            a = base_v + 2 * k
+            b = a + 1
+            c = a + 2
+            d = a + 3
+            idxs.extend([a, b, c, c, b, d])
+        base_v += n_pts * 2
+        skirt_pos_list.append(pos_arr)
+        skirt_norm_list.append(norm_arr)
+        skirt_uv_list.append(uv_arr)
+        skirt_idx_list.append(np.array(idxs, dtype=np.uint32))
+
+    # South edge (+Z, left-to-right +X)
+    add_edge([(float(xx[-1, i]), float(yy[-1, i]), float(zz[-1, i]), float(uu[-1, i]), float(vv[-1, i])) for i in range(nx)], (0.0, 0.0, 1.0))
+    # North edge (-Z, right-to-left -X)
+    add_edge([(float(xx[0, i]), float(yy[0, i]), float(zz[0, i]), float(uu[0, i]), float(vv[0, i])) for i in range(nx - 1, -1, -1)], (0.0, 0.0, -1.0))
+    # East edge (+X, South-to-North -Z)
+    add_edge([(float(xx[j, -1]), float(yy[j, -1]), float(zz[j, -1]), float(uu[j, -1]), float(vv[j, -1])) for j in range(ny - 1, -1, -1)], (1.0, 0.0, 0.0))
+    # West edge (-X, North-to-South +Z)
+    add_edge([(float(xx[j, 0]), float(yy[j, 0]), float(zz[j, 0]), float(uu[j, 0]), float(vv[j, 0])) for j in range(ny)], (-1.0, 0.0, 0.0))
+
+    positions = np.concatenate([top_pos] + skirt_pos_list, axis=0)
+    normals = np.concatenate([top_norm] + skirt_norm_list, axis=0)
+    uvs = np.concatenate([top_uv] + skirt_uv_list, axis=0)
+    indices = np.concatenate([top_indices] + skirt_idx_list, axis=0)
+
+    def pad4(b: bytes) -> bytes:
+        rem = len(b) % 4
+        return b if rem == 0 else b + b"\x00" * (4 - rem)
+
+    pos_bytes = pad4(positions.astype("<f4").tobytes())
+    norm_bytes = pad4(normals.astype("<f4").tobytes())
+    uv_bytes = pad4(uvs.astype("<f4").tobytes())
+    idx_bytes = pad4(indices.astype("<u4").tobytes())
+
+    bin_blob = pos_bytes + norm_bytes + uv_bytes + idx_bytes
+    off_pos = 0
+    off_norm = off_pos + len(pos_bytes)
+    off_uv = off_norm + len(norm_bytes)
+    off_idx = off_uv + len(uv_bytes)
+
+    pos_min = positions.min(axis=0).tolist()
+    pos_max = positions.max(axis=0).tolist()
+
+    gltf = {
+        "asset": {"version": "2.0", "generator": "chongli-3d-skimap-pipeline"},
+        "scene": 0,
+        "scenes": [{"nodes": [0]}],
+        "nodes": [{"mesh": 0, "name": "TerrainMesh"}],
+        "meshes": [
+            {
+                "name": "Terrain",
+                "primitives": [
+                    {
+                        "attributes": {"POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2},
+                        "indices": 3,
+                        "mode": 4,
+                    }
+                ],
+            }
+        ],
+        "buffers": [{"byteLength": len(bin_blob)}],
+        "bufferViews": [
+            {"buffer": 0, "byteOffset": off_pos, "byteLength": len(pos_bytes), "target": 34962},
+            {"buffer": 0, "byteOffset": off_norm, "byteLength": len(norm_bytes), "target": 34962},
+            {"buffer": 0, "byteOffset": off_uv, "byteLength": len(uv_bytes), "target": 34962},
+            {"buffer": 0, "byteOffset": off_idx, "byteLength": len(idx_bytes), "target": 34963},
+        ],
+        "accessors": [
+            {
+                "bufferView": 0,
+                "componentType": 5126,
+                "count": int(positions.shape[0]),
+                "type": "VEC3",
+                "min": [float(v) for v in pos_min],
+                "max": [float(v) for v in pos_max],
+            },
+            {"bufferView": 1, "componentType": 5126, "count": int(normals.shape[0]), "type": "VEC3"},
+            {"bufferView": 2, "componentType": 5126, "count": int(uvs.shape[0]), "type": "VEC2"},
+            {"bufferView": 3, "componentType": 5125, "count": int(indices.shape[0]), "type": "SCALAR"},
+        ],
+    }
+
+    json_bytes = json.dumps(gltf, separators=(",", ":")).encode("utf-8")
+    rem = len(json_bytes) % 4
+    if rem:
+        json_bytes += b" " * (4 - rem)
+
+    total_len = 12 + 8 + len(json_bytes) + 8 + len(bin_blob)
+    header = struct.pack("<III", 0x46546C67, 2, total_len)
+    json_chunk = struct.pack("<II", len(json_bytes), 0x4E4F534A) + json_bytes
+    bin_chunk = struct.pack("<II", len(bin_blob), 0x004E4942) + bin_blob
+
+    out_path.write_bytes(header + json_chunk + bin_chunk)
+
+
+# ---------------------------------------------------------------------------
+# Stylized Winter Alpine Albedo & Slope Heatmap WebP Texture Generation
+# ---------------------------------------------------------------------------
+def bake_terrain_textures(
+    origin_e: float,
+    origin_n: float,
+    half_w: float,
+    half_d: float,
+    albedo_path: Path,
+    slope_path: Path,
+) -> None:
+    elev = sample_dem_grid(origin_e, origin_n, half_w, half_d, size=TEX_SIZE, blur_sigma=1.1)
+    dx = (2.0 * half_w) / (TEX_SIZE - 1)
+    dz = (2.0 * half_d) / (TEX_SIZE - 1)
+    dz_dy, dz_dx = np.gradient(elev, dz, dx)  # Note: row axis is South (+Z)
+
+    slope_rad = np.arctan(np.sqrt(dz_dx**2 + dz_dy**2))
+    slope_deg = np.degrees(slope_rad)
+
+    # Surface normal in real metric space
+    nx = -dz_dx
+    ny = np.ones_like(dz_dx)
+    nz = -dz_dy
+    inv_len = 1.0 / np.sqrt(nx * nx + ny * ny + nz * nz)
+    nx *= inv_len
+    ny *= inv_len
+    nz *= inv_len
+
+    # Dual-light alpine hillshade (warm winter sun from SE + cool sky fill from NW)
+    sun = np.array([0.48, 0.72, 0.50], dtype=np.float64)
+    sun /= np.linalg.norm(sun)
+    fill = np.array([-0.55, 0.65, -0.52], dtype=np.float64)
+    fill /= np.linalg.norm(fill)
+
+    shade_sun = np.clip(nx * sun[0] + ny * sun[1] + nz * sun[2], 0.0, 1.0)
+    shade_fill = np.clip(nx * fill[0] + ny * fill[1] + nz * fill[2], 0.0, 1.0)
+    hillshade = 0.58 + 0.34 * shade_sun + 0.14 * shade_fill
+
+    # Normalized elevation [0, 1]
+    e_min, e_max = float(elev.min()), float(elev.max())
+    e_norm = np.clip((elev - e_min) / max(1.0, e_max - e_min), 0.0, 1.0)
+
+    # Base crisp winter snow color (brighter cool white on summits, subtle blue-white in valleys)
+    r = 228.0 + 22.0 * e_norm
+    g = 236.0 + 16.0 * e_norm
+    b = 246.0 + 8.0 * e_norm
+
+    # Subtle alpine evergreen forest tint on lower-to-mid sheltered slopes (gives scale & realism)
+    yy_i, xx_i = np.mgrid[0:TEX_SIZE, 0:TEX_SIZE]
+    # Deterministic organic noise without external dependencies
+    noise = (
+        np.sin(xx_i * 0.07 + yy_i * 0.05) * 0.35
+        + np.cos(xx_i * 0.19 - yy_i * 0.17) * 0.35
+        + np.sin((xx_i + yy_i) * 0.37) * 0.30
+    )
+    forest_mask = np.clip((0.72 - e_norm) * 1.9, 0.0, 1.0) * np.clip((28.0 - slope_deg) / 14.0, 0.0, 1.0)
+    forest_mask *= np.clip(0.45 + 0.35 * noise, 0.0, 0.65)
+    # Soft winter pine-slate tone
+    r = r * (1.0 - forest_mask * 0.36) + 148.0 * (forest_mask * 0.36)
+    g = g * (1.0 - forest_mask * 0.28) + 174.0 * (forest_mask * 0.28)
+    b = b * (1.0 - forest_mask * 0.30) + 170.0 * (forest_mask * 0.30)
+
+    # Exposed alpine granite/slate rock on steep cliffs (>30 deg)
+    rock_mask = np.clip((slope_deg - 28.0) / 16.0, 0.0, 0.72)
+    r = r * (1.0 - rock_mask) + 146.0 * rock_mask
+    g = g * (1.0 - rock_mask) + 160.0 * rock_mask
+    b = b * (1.0 - rock_mask) + 178.0 * rock_mask
+
+    # Apply alpine shading (cool blue shadows, warm lit faces)
+    shadow_cool = np.clip(1.0 - shade_sun, 0.0, 1.0) * 0.14
+    r = r * hillshade * (1.0 - shadow_cool * 0.85)
+    g = g * hillshade * (1.0 - shadow_cool * 0.45)
+    b = b * hillshade * (1.0 + shadow_cool * 0.18)
+
+    # Crisp subtle 50m topographic contour lines (major every 100m, minor every 50m)
+    mod50 = np.abs(((elev + 25.0) % 50.0) - 25.0)
+    mod100 = np.abs(((elev + 50.0) % 100.0) - 50.0)
+    minor_c = np.clip(1.0 - mod50 / 1.4, 0.0, 1.0) * 0.14
+    major_c = np.clip(1.0 - mod100 / 1.9, 0.0, 1.0) * 0.24
+    contour = np.maximum(minor_c, major_c)
+    r = r * (1.0 - contour) + 115.0 * contour
+    g = g * (1.0 - contour) + 145.0 * contour
+    b = b * (1.0 - contour) + 175.0 * contour
+
+    albedo_rgb = np.stack([np.clip(r, 0, 255), np.clip(g, 0, 255), np.clip(b, 0, 255)], axis=-1).astype(np.uint8)
+    Image.fromarray(albedo_rgb, mode="RGB").save(albedo_path, format="WEBP", quality=86, method=5)
+
+    # ---- Whole-mountain slope angle heatmap texture ----
+    # Color ramp: 0° ice-white -> 10° mint -> 18° sky-blue -> 25° amber -> 32° orange-red -> 42° deep-magenta
+    stops = np.array([0.0, 8.0, 15.0, 22.0, 29.0, 36.0, 45.0], dtype=np.float64)
+    colors = np.array(
+        [
+            [236, 244, 250],  # 0 deg flat
+            [185, 235, 210],  # 8 deg green/easy
+            [92, 182, 245],   # 15 deg blue/intermediate
+            [250, 204, 65],   # 22 deg steep blue / red
+            [249, 115, 22],   # 29 deg steep black
+            [225, 29, 72],    # 36 deg extreme
+            [147, 51, 234],   # 45 deg cliff
+        ],
+        dtype=np.float64,
+    )
+    sr = np.interp(slope_deg, stops, colors[:, 0]) * (0.65 + 0.38 * shade_sun)
+    sg = np.interp(slope_deg, stops, colors[:, 1]) * (0.65 + 0.38 * shade_sun)
+    sb = np.interp(slope_deg, stops, colors[:, 2]) * (0.65 + 0.38 * shade_sun)
+    # Add subtle contour lines onto slope map too
+    sr = sr * (1.0 - major_c * 0.8) + 30.0 * (major_c * 0.8)
+    sg = sg * (1.0 - major_c * 0.8) + 41.0 * (major_c * 0.8)
+    sb = sb * (1.0 - major_c * 0.8) + 59.0 * (major_c * 0.8)
+
+    slope_rgb = np.stack([np.clip(sr, 0, 255), np.clip(sg, 0, 255), np.clip(sb, 0, 255)], axis=-1).astype(np.uint8)
+    Image.fromarray(slope_rgb, mode="RGB").save(slope_path, format="WEBP", quality=86, method=5)
+
+
+# ---------------------------------------------------------------------------
+# Name cleaning, trail aggregation, slope math & 3D lift generation
+# ---------------------------------------------------------------------------
+DIFF_RANK = {"novice": 0, "easy": 1, "intermediate": 2, "advanced": 3, "expert": 4}
+DIFF_CN = {
+    "novice": "新手道",
+    "easy": "初级道",
+    "intermediate": "中级道",
+    "advanced": "高级道",
+    "expert": "专家道",
+}
+
+
+def has_cjk(s: str) -> bool:
+    return any("\u4e00" <= ch <= "\u9fff" for ch in s)
+
+
+def parse_bilingual_name(raw_name: str | None) -> tuple[str, str, str]:
+    """Return (code, nameZh, nameEn) from OpenSkiData composite name strings."""
+    if not raw_name or not raw_name.strip():
+        return "", "", ""
+    parts = [p.strip() for p in raw_name.split(",") if p.strip()]
+    zh_parts = [p for p in parts if has_cjk(p)]
+    en_parts = [p for p in parts if not has_cjk(p)]
+
+    zh = zh_parts[0] if zh_parts else parts[0]
+    en = en_parts[0] if en_parts else ""
+
+    # Extract leading trail code like "1 ", "22A ", "4C - ", "B10"
+    code = ""
+    m = re.match(r"^([A-Za-z]?\d+[A-Za-z]?)\s*(?:[-–—]\s*|\s+)?(.*)$", zh)
+    if m:
+        code = m.group(1).upper()
+        rest = m.group(2).strip()
+        if rest:
+            zh = rest
+    elif re.match(r"^[A-Za-z]\d+$", zh):
+        code = zh.upper()
+
+    if en:
+        m_en = re.match(r"^([A-Za-z]?\d+[A-Za-z]?)\s*(?:[-–—]\s*|\s+)?(.*)$", en)
+        if m_en and m_en.group(2).strip():
+            en = m_en.group(2).strip()
+
+    return code, zh, en
+
+
+def resample_polyline_xz(pts_xz: list[tuple[float, float]], step_m: float = 12.0) -> list[tuple[float, float]]:
+    if len(pts_xz) < 2:
+        return pts_xz
+    out: list[tuple[float, float]] = [pts_xz[0]]
+    accum = 0.0
+    for i in range(len(pts_xz) - 1):
+        x0, z0 = pts_xz[i]
+        x1, z1 = pts_xz[i + 1]
+        seg_len = math.hypot(x1 - x0, z1 - z0)
+        if seg_len < 1e-3:
+            continue
+        dist = step_m - accum
+        while dist <= seg_len:
+            t = dist / seg_len
+            out.append((x0 + (x1 - x0) * t, z0 + (z1 - z0) * t))
+            dist += step_m
+        accum = seg_len - (dist - step_m)
+    if math.hypot(out[-1][0] - pts_xz[-1][0], out[-1][1] - pts_xz[-1][1]) > 1.5:
+        out.append(pts_xz[-1])
+    return out
+
+
+def smooth_1d(vals: list[float], passes: int = 2) -> list[float]:
+    arr = list(vals)
+    n = len(arr)
+    if n < 3:
+        return arr
+    for _ in range(passes):
+        nxt = list(arr)
+        for i in range(1, n - 1):
+            nxt[i] = 0.25 * arr[i - 1] + 0.50 * arr[i] + 0.25 * arr[i + 1]
+        arr = nxt
+    return arr
+
+
+def process_run_segment(
+    coords_lonlat: list[list[float]], field: TerrainField
+) -> dict[str, Any]:
+    raw_xz = [field.lonlat_to_local_xz(c[0], c[1]) for c in coords_lonlat]
+    # Ensure downhill order (start elev >= end elev)
+    e_start = field.sample_elev(*raw_xz[0])
+    e_end = field.sample_elev(*raw_xz[-1])
+    if e_end > e_start:
+        raw_xz.reverse()
+
+    sampled_xz = resample_polyline_xz(raw_xz, step_m=12.0)
+    raw_elevs = [field.sample_elev(x, z) for x, z in sampled_xz]
+    elevs = smooth_1d(raw_elevs, passes=2)
+
+    # Cumulative horizontal distance & 3D length
+    cum_horiz = [0.0]
+    cum_3d = [0.0]
+    for i in range(1, len(sampled_xz)):
+        dh = math.hypot(sampled_xz[i][0] - sampled_xz[i - 1][0], sampled_xz[i][1] - sampled_xz[i - 1][1])
+        dz = elevs[i] - elevs[i - 1]
+        cum_horiz.append(cum_horiz[-1] + dh)
+        cum_3d.append(cum_3d[-1] + math.hypot(dh, dz))
+
+    # Centered ~36m window slope per vertex (smooth for heatmap rendering & profile)
+    n = len(sampled_xz)
+    slopes_deg: list[float] = []
+    for i in range(n):
+        j0 = max(0, i - 2)
+        j1 = min(n - 1, i + 2)
+        dh = cum_horiz[j1] - cum_horiz[j0]
+        if dh < 2.0:
+            slopes_deg.append(0.0)
+        else:
+            dz = abs(elevs[j0] - elevs[j1])
+            slopes_deg.append(math.degrees(math.atan2(dz, dh)))
+
+    # 40m sliding window max slope (robust against DEM stair-step spikes)
+    max_slope_deg = 0.0
+    for i in range(n):
+        # Find first j with cum_horiz[j] - cum_horiz[i] >= 36m
+        j = i + 1
+        while j < n - 1 and (cum_horiz[j] - cum_horiz[i]) < 36.0:
+            j += 1
+        if j < n:
+            dh = cum_horiz[j] - cum_horiz[i]
+            if dh >= 12.0:
+                ang = math.degrees(math.atan2(abs(elevs[i] - elevs[j]), dh))
+                if ang > max_slope_deg:
+                    max_slope_deg = ang
+    if max_slope_deg == 0.0 and slopes_deg:
+        max_slope_deg = max(slopes_deg)
+
+    points: list[list[float]] = []
+    for i, (x, z) in enumerate(sampled_xz):
+        y = field.elev_to_y(elevs[i])
+        points.append([
+            round(x, 1),
+            round(y, 1),
+            round(z, 1),
+            round(elevs[i], 1),
+            round(slopes_deg[i], 1),
+            round(cum_3d[i], 1),
+        ])
+
+    return {
+        "points": points,
+        "horizLengthM": cum_horiz[-1],
+        "length3dM": cum_3d[-1],
+        "startElevM": elevs[0],
+        "endElevM": elevs[-1],
+        "maxElevM": max(elevs),
+        "minElevM": min(elevs),
+        "maxSlopeDeg": max_slope_deg,
+    }
+
+
+def build_lift_3d(
+    feat: dict[str, Any],
+    idx: int,
+    slug: str,
+    field: TerrainField,
+    overrides: dict[str, Any],
+    unnamed_counters: dict[str, int],
+) -> dict[str, Any]:
+    props = feat["properties"]
+    raw_name = props.get("name")
+    lift_type = props.get("liftType") or "chair_lift"
+    coords = feat["geometry"]["coordinates"]
+
+    lift_ov_map = overrides.get("liftNameOverrides") or {}
+    ov = lift_ov_map.get(raw_name, {}) if raw_name else {}
+
+    code, name_zh, name_en = parse_bilingual_name(raw_name)
+    if ov.get("nameZh"):
+        name_zh = ov["nameZh"]
+    if ov.get("nameEn"):
+        name_en = ov["nameEn"]
+
+    if not name_zh:
+        unnamed_counters[lift_type] = unnamed_counters.get(lift_type, 0) + 1
+        cnt = unnamed_counters[lift_type]
+        base_label = (overrides.get("unnamedLiftLabels") or {}).get(
+            lift_type, {"gondola": "箱式缆车", "chair_lift": "吊椅索道", "magic_carpet": "魔毯"}.get(lift_type, "缆车")
+        )
+        name_zh = f"{base_label} {cnt}号" if lift_type == "magic_carpet" or cnt > 1 else base_label
+        name_en = f"{lift_type.replace('_', ' ').title()} {cnt}"
+
+    raw_xz = [field.lonlat_to_local_xz(c[0], c[1]) for c in coords]
+    # Ensure uphill direction: bottom station -> top station
+    if field.sample_elev(*raw_xz[0]) > field.sample_elev(*raw_xz[-1]):
+        raw_xz.reverse()
+
+    p_bot = raw_xz[0]
+    p_top = raw_xz[-1]
+    e_bot = field.sample_elev(*p_bot)
+    e_top = field.sample_elev(*p_top)
+
+    dx_all = p_top[0] - p_bot[0]
+    dz_all = p_top[1] - p_bot[1]
+    horiz_len = max(1.0, math.hypot(dx_all, dz_all))
+    dir_x, dir_z = dx_all / horiz_len, dz_all / horiz_len
+    perp_x, perp_z = -dir_z, dir_x  # Perpendicular for dual up/down cables
+
+    vert_rise = max(0.0, e_top - e_bot)
+    length_3d = math.hypot(horiz_len, vert_rise)
+    avg_slope_deg = math.degrees(math.atan2(vert_rise, horiz_len))
+
+    is_surface = lift_type in ("magic_carpet", "platter", "rope_tow", "t-bar", "j-bar")
+    tower_h = 2.0 if is_surface else (15.5 if lift_type in ("gondola", "mixed_lift") else 12.5)
+    cable_sep = 0.0 if is_surface else (3.6 if lift_type in ("gondola", "mixed_lift") else 2.8)
+    station_h = 1.5 if is_surface else 9.5
+
+    # Determine pylon positions along alignment
+    pylons_xz: list[tuple[float, float]] = []
+    if not is_surface:
+        # Use real OSM intermediate points if available (npts >= 5), else auto-space along ridges/spans
+        if len(raw_xz) >= 5:
+            last = p_bot
+            for pt in raw_xz[1:-1]:
+                if math.hypot(pt[0] - last[0], pt[1] - last[1]) >= 45.0 and math.hypot(pt[0] - p_top[0], pt[1] - p_top[1]) >= 45.0:
+                    pylons_xz.append(pt)
+                    last = pt
+        # Subdivide any excessively long spans (>150m) or spans where cable would clip terrain
+        anchors = [p_bot] + pylons_xz + [p_top]
+        refined_pylons: list[tuple[float, float]] = []
+        for s_i in range(len(anchors) - 1):
+            a = anchors[s_i]
+            b = anchors[s_i + 1]
+            span = math.hypot(b[0] - a[0], b[1] - a[1])
+            # Check mid-span terrain clearance
+            h_a = field.sample_elev(*a) + (station_h if s_i == 0 else tower_h)
+            h_b = field.sample_elev(*b) + (station_h if s_i + 1 == len(anchors) - 1 else tower_h)
+            need_split = span > 155.0
+            if not need_split and span > 70.0:
+                for t in (0.25, 0.5, 0.75):
+                    mx = a[0] + (b[0] - a[0]) * t
+                    mz = a[1] + (b[1] - a[1]) * t
+                    sag = 4.0 * t * (1.0 - t) * (span * 0.03)
+                    cable_h = h_a + (h_b - h_a) * t - sag
+                    if cable_h - field.sample_elev(mx, mz) < 7.0:
+                        need_split = True
+                        break
+            if need_split:
+                n_sub = max(2, int(math.ceil(span / 115.0)))
+                for k in range(1, n_sub):
+                    t = k / n_sub
+                    refined_pylons.append((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t))
+            if s_i + 1 < len(anchors) - 1:
+                refined_pylons.append(b)
+        pylons_xz = refined_pylons
+
+    # Build pylon records & dual catenary cable curves
+    pylon_records: list[dict[str, Any]] = []
+    # Anchor points with top-of-sheave real elevation
+    sheave_anchors: list[tuple[float, float, float]] = [(p_bot[0], p_bot[1], e_bot + station_h)]
+    for px, pz in pylons_xz:
+        pe = field.sample_elev(px, pz)
+        pylon_records.append({
+            "pos": [round(px, 1), round(field.elev_to_y(pe), 1), round(pz, 1)],
+            "heightM": round(tower_h * field.vex, 1),
+            "dir": [round(dir_x, 4), round(dir_z, 4)],
+        })
+        sheave_anchors.append((px, pz, pe + tower_h))
+    sheave_anchors.append((p_top[0], p_top[1], e_top + station_h))
+
+    cable_up: list[list[float]] = []
+    cable_down: list[list[float]] = []
+
+    if is_surface:
+        # Magic carpet hugs terrain gently
+        carpet_pts = resample_polyline_xz(raw_xz, step_m=10.0)
+        for cx, cz in carpet_pts:
+            cy = field.elev_to_y(field.sample_elev(cx, cz) + 1.4)
+            cable_up.append([round(cx, 1), round(cy, 1), round(cz, 1)])
+    else:
+        for s_i in range(len(sheave_anchors) - 1):
+            x0, z0, h0 = sheave_anchors[s_i]
+            x1, z1, h1 = sheave_anchors[s_i + 1]
+            span = math.hypot(x1 - x0, z1 - z0)
+            sag_max = min(9.0, max(1.2, span * 0.028))
+            steps = max(4, min(10, int(span / 22.0)))
+            k_start = 0 if s_i == 0 else 1
+            for k in range(k_start, steps + 1):
+                t = k / steps
+                cx = x0 + (x1 - x0) * t
+                cz = z0 + (z1 - z0) * t
+                sag = 4.0 * t * (1.0 - t) * sag_max
+                ch = h0 + (h1 - h0) * t - sag
+                # Guarantee cable never clips mountain surface
+                min_clear = field.sample_elev(cx, cz) + 5.5
+                if ch < min_clear:
+                    ch = min_clear
+                cy = field.elev_to_y(ch)
+                cable_up.append([round(cx + perp_x * cable_sep, 1), round(cy, 1), round(cz + perp_z * cable_sep, 1)])
+                cable_down.append([round(cx - perp_x * cable_sep, 1), round(cy, 1), round(cz - perp_z * cable_sep, 1)])
+
+    lift_id = f"{slug}-lift-{idx + 1:02d}"
+    return {
+        "id": lift_id,
+        "nameZh": name_zh,
+        "nameEn": name_en,
+        "type": lift_type,
+        "occupancy": ov.get("occupancy", props.get("occupancy")),
+        "hasBubble": bool(ov.get("hasBubble", props.get("bubble") or False)),
+        "isHeated": bool(ov.get("isHeated", props.get("heating") or False)),
+        "metrics": {
+            "length3dM": round(length_3d),
+            "verticalRiseM": round(vert_rise),
+            "minElevM": round(min(e_bot, e_top)),
+            "maxElevM": round(max(e_bot, e_top)),
+            "avgSlopeDeg": round(avg_slope_deg, 1),
+        },
+        "servesRunIds": [],
+        "bottomStation": {
+            "pos": [round(p_bot[0], 1), round(field.elev_to_y(e_bot), 1), round(p_bot[1], 1)],
+            "elevM": round(e_bot),
+            "dir": [round(dir_x, 4), round(dir_z, 4)],
+        },
+        "topStation": {
+            "pos": [round(p_top[0], 1), round(field.elev_to_y(e_top), 1), round(p_top[1], 1)],
+            "elevM": round(e_top),
+            "dir": [round(dir_x, 4), round(dir_z, 4)],
+        },
+        "pylons": pylon_records,
+        "cableUp": cable_up,
+        "cableDown": cable_down,
+    }
+
+
+def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
+    overrides = yaml.safe_load((OVERRIDES_DIR / f"{slug}.yaml").read_text(encoding="utf-8"))
+    raw_runs = [f for f in raw_bundle["runs"] if f["_resortSlug"] == slug]
+    raw_lifts = [f for f in raw_bundle["lifts"] if f["_resortSlug"] == slug]
+
+    # Compute UTM 50N bounding box across all runs and lifts
+    all_e: list[float] = []
+    all_n: list[float] = []
+    all_lon: list[float] = []
+    all_lat: list[float] = []
+    for f in raw_runs + raw_lifts:
+        for c in f["geometry"]["coordinates"]:
+            e, n = latlon_to_utm50n(c[1], c[0])
+            all_e.append(e)
+            all_n.append(n)
+            all_lon.append(c[0])
+            all_lat.append(c[1])
+
+    e_min, e_max = min(all_e), max(all_e)
+    n_min, n_max = min(all_n), max(all_n)
+    origin_e = 0.5 * (e_min + e_max)
+    origin_n = 0.5 * (n_min + n_max)
+    center_lat = 0.5 * (min(all_lat) + max(all_lat))
+    center_lon = 0.5 * (min(all_lon) + max(all_lon))
+
+    pad = float(overrides.get("paddingM", 900.0))
+    span_w = (e_max - e_min) + 2.0 * pad
+    span_d = (n_max - n_min) + 2.0 * pad
+    # Keep near-square terrain aspect for clean diorama framing
+    half_ext = 0.5 * max(span_w, span_d)
+    half_w = half_ext
+    half_d = half_ext
+    vex = float(overrides.get("verticalExaggeration", 1.22))
+
+    print(f"[build:{slug}] Sampling real AWS Terrarium DEM ({half_w*2:.0f}m x {half_d*2:.0f}m)...", flush=True)
+    elev_grid = sample_dem_grid(origin_e, origin_n, half_w, half_d, size=GRID_SIZE, blur_sigma=0.85)
+    base_elev = float(np.percentile(elev_grid, 1))
+    field = TerrainField(origin_e, origin_n, half_w, half_d, elev_grid, base_elev, vex)
+
+    out_dir = OUT_ROOT / slug
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    # Export terrain .glb and winter alpine + slope heatmap textures
+    glb_path = out_dir / "terrain.glb"
+    albedo_path = out_dir / "albedo.webp"
+    slope_path = out_dir / "slope.webp"
+    export_terrain_glb(field, glb_path)
+    bake_terrain_textures(origin_e, origin_n, half_w, half_d, albedo_path, slope_path)
+
+    # Process & aggregate runs (merges split OSM segments sharing the same canonical run name)
+    run_ov_map = overrides.get("runOverrides") or {}
+    grouped_runs: dict[str, list[dict[str, Any]]] = {}
+    unnamed_run_idx = 0
+
+    for feat in raw_runs:
+        props = feat["properties"]
+        raw_name = props.get("name")
+        ov = run_ov_map.get(raw_name, {}) if raw_name else {}
+        code, name_zh, name_en = parse_bilingual_name(raw_name)
+
+        if ov.get("nameZh"):
+            # Keep code prefix tidy
+            ov_zh = str(ov["nameZh"])
+            m_ov = re.match(r"^([A-Za-z]?\d+[A-Za-z]?)\s+(.+)$", ov_zh)
+            if m_ov:
+                code = m_ov.group(1).upper()
+                name_zh = m_ov.group(2).strip()
+            else:
+                name_zh = ov_zh
+        if ov.get("nameEn"):
+            name_en = str(ov["nameEn"])
+
+        diff = ov.get("difficulty") or props.get("difficulty") or "intermediate"
+        if diff not in DIFF_RANK:
+            diff = "intermediate"
+        is_lit = bool(ov.get("isLit") if "isLit" in ov else (props.get("lit") is True))
+
+        seg_data = process_run_segment(feat["geometry"]["coordinates"], field)
+        if seg_data["length3dM"] < 25.0:
+            continue
+
+        if not name_zh and not code:
+            unnamed_run_idx += 1
+            group_key = f"__unnamed_{unnamed_run_idx}"
+            name_zh = f"连接雪道 {unnamed_run_idx}"
+            name_en = f"Connector Trail {unnamed_run_idx}"
+        else:
+            # Canonical merge key (strips parenthetical suffixes like Upper/上段 only if exact match)
+            group_key = f"{code}|{name_zh}".lower()
+
+        grouped_runs.setdefault(group_key, []).append({
+            "code": code,
+            "nameZh": name_zh,
+            "nameEn": name_en,
+            "difficulty": diff,
+            "isLit": is_lit,
+            "seg": seg_data,
+        })
+
+    runs_out: list[dict[str, Any]] = []
+    for r_idx, (_, items) in enumerate(
+        sorted(grouped_runs.items(), key=lambda kv: sum(x["seg"]["length3dM"] for x in kv[1]), reverse=True)
+    ):
+        # Order segments from highest elevation to lowest
+        items.sort(key=lambda x: x["seg"]["startElevM"], reverse=True)
+        first = items[0]
+        # Overall difficulty = hardest segment (safety-first ski convention)
+        overall_diff = max((x["difficulty"] for x in items), key=lambda d: DIFF_RANK.get(d, 2))
+        is_lit = any(x["isLit"] for x in items)
+
+        total_3d = sum(x["seg"]["length3dM"] for x in items)
+        total_horiz = sum(x["seg"]["horizLengthM"] for x in items)
+        max_elev = max(x["seg"]["maxElevM"] for x in items)
+        min_elev = min(x["seg"]["minElevM"] for x in items)
+        vert_drop = max(0.0, max_elev - min_elev)
+        avg_slope_deg = math.degrees(math.atan2(vert_drop, max(1.0, total_horiz)))
+        avg_slope_pct = (vert_drop / max(1.0, total_horiz)) * 100.0
+        max_slope_deg = max(x["seg"]["maxSlopeDeg"] for x in items)
+        max_slope_pct = math.tan(math.radians(min(max_slope_deg, 60.0))) * 100.0
+
+        # Build stitched profile across segments (ordered top -> bottom)
+        profile: list[list[float]] = []
+        dist_offset = 0.0
+        segments_out: list[dict[str, Any]] = []
+        for s_item in items:
+            pts = s_item["seg"]["points"]
+            segments_out.append({
+                "difficulty": s_item["difficulty"],
+                "points": pts,
+            })
+            step = max(1, len(pts) // 45)
+            for p_i, pt in enumerate(pts):
+                if p_i % step == 0 or p_i == len(pts) - 1:
+                    profile.append([
+                        round(dist_offset + pt[5], 1),  # distM
+                        pt[3],                           # elevM
+                        pt[4],                           # slopeDeg
+                        pt[0],                           # x
+                        pt[1],                           # y
+                        pt[2],                           # z
+                    ])
+            dist_offset += s_item["seg"]["length3dM"]
+
+        display_zh = f"{first['code']} {first['nameZh']}".strip() if first["code"] and not first["nameZh"].startswith(first["code"]) else first["nameZh"]
+        runs_out.append({
+            "id": f"{slug}-run-{r_idx + 1:02d}",
+            "code": first["code"],
+            "nameZh": display_zh,
+            "nameEn": first["nameEn"],
+            "difficulty": overall_diff,
+            "difficultyCn": DIFF_CN.get(overall_diff, "中级道"),
+            "isLit": is_lit,
+            "metrics": {
+                "length3dM": round(total_3d),
+                "horizLengthM": round(total_horiz),
+                "verticalDropM": round(vert_drop),
+                "maxElevM": round(max_elev),
+                "minElevM": round(min_elev),
+                "avgSlopeDeg": round(avg_slope_deg, 1),
+                "avgSlopePct": round(avg_slope_pct, 1),
+                "maxSlopeDeg": round(max_slope_deg, 1),
+                "maxSlopePct": round(max_slope_pct, 1),
+            },
+            "servedByLiftIds": [],
+            "segments": segments_out,
+            "profile": profile,
+        })
+
+    # Process 3D Lifts
+    unnamed_counters: dict[str, int] = {}
+    lifts_out: list[dict[str, Any]] = []
+    # Sort aerial lifts before magic carpets, longest first
+    sorted_raw_lifts = sorted(
+        raw_lifts,
+        key=lambda f: (
+            0 if f["properties"].get("liftType") not in ("magic_carpet", "platter", "rope_tow") else 1,
+            -len(f["geometry"]["coordinates"]),
+        ),
+    )
+    for l_idx, l_feat in enumerate(sorted_raw_lifts):
+        lifts_out.append(build_lift_3d(l_feat, l_idx, slug, field, overrides, unnamed_counters))
+
+    # Build lift <-> run reachability topology
+    for lift in lifts_out:
+        tx, _, tz = lift["topStation"]["pos"]
+        t_elev = lift["topStation"]["elevM"]
+        for run in runs_out:
+            first_pt = run["segments"][0]["points"][0]
+            rx, _, rz = first_pt[0], first_pt[1], first_pt[2]
+            r_elev = first_pt[3]
+            d_start = math.hypot(rx - tx, rz - tz)
+            # Reachable if run starts near lift top station and not significantly uphill of lift top
+            reachable = d_start <= 340.0 and (r_elev <= t_elev + 35.0)
+            if not reachable and d_start <= 520.0 and (r_elev <= t_elev + 15.0):
+                # Also check upper 25% of run passing near lift top
+                pts0 = run["segments"][0]["points"]
+                for pt in pts0[: max(2, len(pts0) // 4)]:
+                    if math.hypot(pt[0] - tx, pt[2] - tz) <= 220.0:
+                        reachable = True
+                        break
+            if reachable:
+                lift["servesRunIds"].append(run["id"])
+                run["servedByLiftIds"].append(lift["id"])
+
+    # Compute meaningful mountain stats & optimal default cameras
+    run_elevs = [r["metrics"]["maxElevM"] for r in runs_out] + [r["metrics"]["minElevM"] for r in runs_out]
+    min_run_e = min(run_elevs) if run_elevs else round(float(elev_grid.min()))
+    max_run_e = max(run_elevs) if run_elevs else round(float(elev_grid.max()))
+    mid_y = field.elev_to_y(0.5 * (min_run_e + max_run_e))
+    radius_m = round(half_ext * 0.92)
+
+    az = math.radians(float(overrides.get("cameraAzimuthDeg", 25.0)))
+    el = math.radians(float(overrides.get("cameraElevationDeg", 34.0)))
+    cam_dist = half_ext * 1.65
+    cam_x = math.sin(az) * math.cos(el) * cam_dist
+    cam_z = -math.cos(az) * math.cos(el) * cam_dist  # Look from North/base uphill toward South summit!
+    # Wait: verify whether summit is South or North and always frame uphill!
+    north_mean = float(elev_grid[: GRID_SIZE // 3, :].mean())
+    south_mean = float(elev_grid[2 * GRID_SIZE // 3 :, :].mean())
+    east_mean = float(elev_grid[:, 2 * GRID_SIZE // 3 :].mean())
+    west_mean = float(elev_grid[:, : GRID_SIZE // 3].mean())
+    # Put default camera on the LOWER side looking UPHILL toward the summit!
+    slope_vec_x = east_mean - west_mean
+    slope_vec_z = south_mean - north_mean
+    low_angle = math.atan2(-slope_vec_x, -slope_vec_z) + math.radians(16.0)
+    cam_x = math.sin(low_angle) * math.cos(el) * cam_dist
+    cam_z = math.cos(low_angle) * math.cos(el) * cam_dist
+    cam_y = mid_y + math.sin(el) * cam_dist
+
+    # Summit point for summit preset camera
+    max_idx = int(np.argmax(elev_grid))
+    sj, si = divmod(max_idx, GRID_SIZE)
+    sx = -half_w + (si / (GRID_SIZE - 1)) * 2.0 * half_w
+    sz = -half_d + (sj / (GRID_SIZE - 1)) * 2.0 * half_d
+    sy = field.elev_to_y(float(elev_grid[sj, si]))
+
+    resort_json = {
+        "id": slug,
+        "nameZh": overrides["nameZh"],
+        "nameEn": overrides["nameEn"],
+        "tagline": overrides["tagline"],
+        "region": overrides["region"],
+        "version": "2026.12.16",
+        "bounds": {
+            "minElevM": min_run_e,
+            "maxElevM": max_run_e,
+            "verticalDropM": max_run_e - min_run_e,
+            "widthM": round(half_w * 2.0),
+            "depthM": round(half_d * 2.0),
+            "radiusM": radius_m,
+        },
+        "projection": {
+            "utmZone": 50,
+            "originE": round(origin_e, 2),
+            "originN": round(origin_n, 2),
+            "baseElevM": round(base_elev, 2),
+            "verticalExaggeration": vex,
+            "centerLat": round(center_lat, 6),
+            "centerLng": round(center_lon, 6),
+        },
+        "cameras": {
+            "overview": {
+                "position": [round(cam_x, 1), round(cam_y, 1), round(cam_z, 1)],
+                "target": [0.0, round(mid_y, 1), 0.0],
+            },
+            "summit": {
+                "position": [round(sx - math.sin(low_angle) * 650.0, 1), round(sy + 480.0, 1), round(sz - math.cos(low_angle) * 650.0, 1)],
+                "target": [round(sx * 0.25, 1), round(mid_y, 1), round(sz * 0.25, 1)],
+            },
+            "topDown": {
+                "position": [0.0, round(mid_y + half_ext * 2.35, 1), round(half_ext * 0.25, 1)],
+                "target": [0.0, round(mid_y, 1), 0.0],
+            },
+        },
+        "summary": {
+            "runCount": len(runs_out),
+            "totalRunLengthKm": round(sum(r["metrics"]["length3dM"] for r in runs_out) / 1000.0, 1),
+            "liftCount": len(lifts_out),
+            "aerialLiftCount": sum(1 for l in lifts_out if l["type"] not in ("magic_carpet", "platter", "rope_tow")),
+            "nightSkiing": bool(overrides.get("nightSkiing", False)),
+            "litRunCount": sum(1 for r in runs_out if r["isLit"]),
+        },
+        "runs": runs_out,
+        "lifts": lifts_out,
+    }
+
+    json_path = out_dir / "resort.json"
+    json_path.write_text(json.dumps(resort_json, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+    # Asset bundle stats for manifest
+    files_meta: dict[str, Any] = {}
+    total_bytes = 0
+    for fname in ("resort.json", "terrain.glb", "albedo.webp", "slope.webp"):
+        fp = out_dir / fname
+        raw = fp.read_bytes()
+        total_bytes += len(raw)
+        files_meta[fname] = {
+            "bytes": len(raw),
+            "sha256": hashlib.sha256(raw).hexdigest()[:16],
+        }
+
+    print(
+        f"[build:{slug}] Done! runs={len(runs_out)} ({resort_json['summary']['totalRunLengthKm']}km), "
+        f"lifts={len(lifts_out)}, elev={min_run_e}-{max_run_e}m, bundle={total_bytes/1024:.0f} KB",
+        flush=True,
+    )
+
+    return {
+        "id": slug,
+        "nameZh": overrides["nameZh"],
+        "nameEn": overrides["nameEn"],
+        "tagline": overrides["tagline"],
+        "minElevM": min_run_e,
+        "maxElevM": max_run_e,
+        "verticalDropM": max_run_e - min_run_e,
+        "runCount": len(runs_out),
+        "totalRunLengthKm": resort_json["summary"]["totalRunLengthKm"],
+        "liftCount": len(lifts_out),
+        "aerialLiftCount": resort_json["summary"]["aerialLiftCount"],
+        "nightSkiing": resort_json["summary"]["nightSkiing"],
+        "bundleBytes": total_bytes,
+        "files": files_meta,
+    }
+
+
+def main() -> None:
+    raw_path = CACHE_DIR / "chongli_openskidata.json"
+    if not raw_path.exists():
+        raise FileNotFoundError(f"Missing {raw_path}. Run fetch_openskidata.py first.")
+
+    raw_bundle = json.loads(raw_path.read_text(encoding="utf-8"))
+    OUT_ROOT.mkdir(parents=True, exist_ok=True)
+
+    resorts_manifest = []
+    for slug in ("wanlong", "genting", "thaiwoo", "fulong"):
+        resorts_manifest.append(build_resort(slug, raw_bundle))
+
+    manifest = {
+        "schemaVersion": "1.0.0",
+        "builtAt": "2026-12-16",
+        "attribution": "Data from OpenSkiData / OpenSkiMap.org, © OpenStreetMap contributors (ODbL), Skimap.org, Who's On First, © Mapterhorn; Elevation via AWS Terrain Tiles.",
+        "resorts": resorts_manifest,
+    }
+    manifest_path = OUT_ROOT / "manifest.json"
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"\n[build] Wrote {manifest_path} ({len(resorts_manifest)} resorts ready).")
+
+
+if __name__ == "__main__":
+    main()

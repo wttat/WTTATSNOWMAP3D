@@ -1,0 +1,233 @@
+import { CableCar, Flame, Moon, Mountain, Ruler, Shield, TrendingDown, Users, X } from 'lucide-react';
+import { DIFFICULTY_META, getLiftMeta, slopeDegToHex } from '../engine/colors';
+import { useSkiMapStore } from '../store/useSkiMapStore';
+import { ProfileChart } from './ProfileChart';
+
+export function DetailBottomSheet() {
+  const resortData = useSkiMapStore((s) => s.resortData);
+  const selectedRunId = useSkiMapStore((s) => s.selectedRunId);
+  const selectedLiftId = useSkiMapStore((s) => s.selectedLiftId);
+  const profileCursorIndex = useSkiMapStore((s) => s.profileCursorIndex);
+  const setProfileCursorIndex = useSkiMapStore((s) => s.setProfileCursorIndex);
+  const selectRun = useSkiMapStore((s) => s.selectRun);
+  const selectLift = useSkiMapStore((s) => s.selectLift);
+  const clearSelection = useSkiMapStore((s) => s.clearSelection);
+
+  if (!resortData || (!selectedRunId && !selectedLiftId)) return null;
+
+  const selectedRun = selectedRunId
+    ? resortData.runs.find((r) => r.id === selectedRunId) ?? null
+    : null;
+  const selectedLift = selectedLiftId
+    ? resortData.lifts.find((l) => l.id === selectedLiftId) ?? null
+    : null;
+
+  if (!selectedRun && !selectedLift) return null;
+
+  return (
+    <section className="bottom-sheet" aria-label="雪道或缆车详情">
+      <div className="sheet-handle" />
+
+      {selectedRun && (
+        <div className="sheet-content">
+          <div className="sheet-head">
+            <div className="sheet-title-wrap">
+              <div className="badge-row">
+                <span
+                  className="diff-badge"
+                  style={{
+                    backgroundColor: (DIFFICULTY_META[selectedRun.difficulty] ?? DIFFICULTY_META.intermediate).hex,
+                  }}
+                >
+                  {selectedRun.difficultyCn}
+                </span>
+                {selectedRun.isLit && (
+                  <span className="lit-badge">
+                    <Moon size={11} /> 夜场灯光
+                  </span>
+                )}
+                {selectedRun.segments.length > 1 && (
+                  <span className="seg-badge">{selectedRun.segments.length} 段组合</span>
+                )}
+              </div>
+              <h2 className="sheet-title">{selectedRun.nameZh}</h2>
+              {selectedRun.nameEn && <p className="sheet-subtitle">{selectedRun.nameEn}</p>}
+            </div>
+            <button type="button" className="icon-close" onClick={clearSelection} aria-label="关闭详情">
+              <X size={18} />
+            </button>
+          </div>
+
+          <div className="metrics-grid">
+            <div className="metric-card">
+              <span className="metric-label">
+                <Ruler size={12} /> 3D 长度
+              </span>
+              <strong className="metric-val">
+                {selectedRun.metrics.length3dM >= 1000
+                  ? `${(selectedRun.metrics.length3dM / 1000).toFixed(2)} km`
+                  : `${selectedRun.metrics.length3dM} m`}
+              </strong>
+            </div>
+
+            <div className="metric-card">
+              <span className="metric-label">
+                <TrendingDown size={12} /> 垂直落差
+              </span>
+              <strong className="metric-val">{selectedRun.metrics.verticalDropM} m</strong>
+            </div>
+
+            <div className="metric-card">
+              <span className="metric-label">
+                <Mountain size={12} /> 平均坡度
+              </span>
+              <strong
+                className="metric-val"
+                style={{ color: slopeDegToHex(selectedRun.metrics.avgSlopeDeg) }}
+              >
+                {selectedRun.metrics.avgSlopeDeg}°
+                <small> ({selectedRun.metrics.avgSlopePct}%)</small>
+              </strong>
+            </div>
+
+            <div className="metric-card">
+              <span className="metric-label">
+                <Flame size={12} /> 最大坡度
+              </span>
+              <strong
+                className="metric-val"
+                style={{ color: slopeDegToHex(selectedRun.metrics.maxSlopeDeg) }}
+              >
+                {selectedRun.metrics.maxSlopeDeg}°
+                <small> ({selectedRun.metrics.maxSlopePct}%)</small>
+              </strong>
+            </div>
+          </div>
+
+          <div className="elev-bar">
+            <span>起点海拔 {selectedRun.metrics.maxElevM}m</span>
+            <span className="elev-arrow">→</span>
+            <span>终点海拔 {selectedRun.metrics.minElevM}m</span>
+          </div>
+
+          <ProfileChart
+            profile={selectedRun.profile}
+            activeIndex={profileCursorIndex}
+            onChangeIndex={setProfileCursorIndex}
+          />
+
+          {selectedRun.servedByLiftIds.length > 0 && (
+            <div className="related-row">
+              <span className="related-label">可搭乘缆车：</span>
+              <div className="related-chips">
+                {selectedRun.servedByLiftIds.map((lid) => {
+                  const lift = resortData.lifts.find((l) => l.id === lid);
+                  if (!lift) return null;
+                  return (
+                    <button
+                      key={lid}
+                      type="button"
+                      className="related-chip lift"
+                      onClick={() => selectLift(lid)}
+                    >
+                      <CableCar size={12} />
+                      {lift.nameZh.replace(/（.*）/, '')}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {selectedLift && (
+        <div className="sheet-content">
+          <div className="sheet-head">
+            <div className="sheet-title-wrap">
+              <div className="badge-row">
+                <span
+                  className="diff-badge"
+                  style={{ backgroundColor: getLiftMeta(selectedLift.type).badgeBg }}
+                >
+                  <CableCar size={11} /> {getLiftMeta(selectedLift.type).label}
+                </span>
+                {selectedLift.occupancy && (
+                  <span className="seg-badge">
+                    <Users size={11} /> {selectedLift.occupancy} 人座
+                  </span>
+                )}
+                {selectedLift.hasBubble && (
+                  <span className="seg-badge">
+                    <Shield size={11} /> 防风罩
+                  </span>
+                )}
+                {selectedLift.isHeated && <span className="lit-badge">座椅加热</span>}
+              </div>
+              <h2 className="sheet-title">{selectedLift.nameZh}</h2>
+              {selectedLift.nameEn && <p className="sheet-subtitle">{selectedLift.nameEn}</p>}
+            </div>
+            <button type="button" className="icon-close" onClick={clearSelection} aria-label="关闭详情">
+              <X size={18} />
+            </button>
+          </div>
+
+          <div className="metrics-grid">
+            <div className="metric-card">
+              <span className="metric-label">斜距长度</span>
+              <strong className="metric-val">
+                {selectedLift.metrics.length3dM >= 1000
+                  ? `${(selectedLift.metrics.length3dM / 1000).toFixed(2)} km`
+                  : `${selectedLift.metrics.length3dM} m`}
+              </strong>
+            </div>
+            <div className="metric-card">
+              <span className="metric-label">垂直爬升</span>
+              <strong className="metric-val">+{selectedLift.metrics.verticalRiseM} m</strong>
+            </div>
+            <div className="metric-card">
+              <span className="metric-label">平均仰角</span>
+              <strong className="metric-val">{selectedLift.metrics.avgSlopeDeg}°</strong>
+            </div>
+            <div className="metric-card">
+              <span className="metric-label">支撑塔架</span>
+              <strong className="metric-val">
+                {selectedLift.pylons.length > 0 ? `${selectedLift.pylons.length} 座` : '贴地魔毯'}
+              </strong>
+            </div>
+          </div>
+
+          <div className="elev-bar">
+            <span>下站 {selectedLift.bottomStation.elevM}m</span>
+            <span className="elev-arrow">↗</span>
+            <span>上站 {selectedLift.topStation.elevM}m</span>
+          </div>
+
+          {selectedLift.servesRunIds.length > 0 && (
+            <div className="related-row">
+              <span className="related-label">上站可达雪道 ({selectedLift.servesRunIds.length})：</span>
+              <div className="related-chips">
+                {selectedLift.servesRunIds.map((rid) => {
+                  const run = resortData.runs.find((r) => r.id === rid);
+                  if (!run) return null;
+                  const diffHex = (DIFFICULTY_META[run.difficulty] ?? DIFFICULTY_META.intermediate).hex;
+                  return (
+                    <button
+                      key={rid}
+                      type="button"
+                      className="related-chip"
+                      onClick={() => selectRun(rid)}
+                    >
+                      <span className="chip-dot" style={{ backgroundColor: diffHex }} />
+                      {run.nameZh}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

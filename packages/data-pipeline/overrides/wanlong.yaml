@@ -1,0 +1,24 @@
+id: wanlong
+nameZh: 万龙度假天堂
+nameEn: Wanlong Paradise Resort
+tagline: 高级道云集 · 粉雪天堂 · 最长雪季
+region: 河北张家口 · 崇礼
+verticalExaggeration: 1.22
+paddingM: 900
+nightSkiing: false
+cameraAzimuthDeg: 25
+cameraElevationDeg: 34
+liftNameOverrides:
+  "一索": { nameZh: "一索（金龙箱式）", nameEn: "Lift 1 Gondola", occupancy: 8 }
+  "二索, Lifts 2": { nameZh: "二索（高速吊椅）", nameEn: "Lift 2 Chair", occupancy: 8 }
+  "三索": { nameZh: "三索（初级吊椅）", nameEn: "Lift 3 Chair", occupancy: 4 }
+  "五索, Lift 5": { nameZh: "五索（高速箱式）", nameEn: "Lift 5 Gondola", occupancy: 8 }
+  "六索, Lift 6": { nameZh: "六索（高速吊椅）", nameEn: "Lift 6 Chair", occupancy: 6 }
+  "七索（新）, Lift 7 (new)": { nameZh: "七索（新高速箱式）", nameEn: "Lift 7 Gondola", occupancy: 8 }
+  "八索, Lift 8": { nameZh: "八索（卧龙箱式）", nameEn: "Lift 8 Gondola", occupancy: 6 }
+unnamedLiftLabels:
+  gondola: "西区高速箱式缆车"
+  chair_lift: "连接吊椅"
+  magic_carpet: "初级区魔毯"
+runOverrides:
+  "20 逸龙道, 20 Hidden Dragon": { difficulty: "advanced" }

@@ -1,0 +1,51 @@
+id: fulong
+nameZh: 富龙滑雪场
+nameEn: Fulong Ski Resort
+tagline: 紧邻崇礼城区 · 招牌夜场灯光 · 地形公园友好
+region: 河北张家口 · 崇礼
+verticalExaggeration: 1.24
+paddingM: 850
+nightSkiing: true
+cameraAzimuthDeg: 10
+cameraElevationDeg: 35
+liftNameOverrides:
+  "L1": { nameZh: "L1（高速箱椅混合索）", nameEn: "L1 Mixed Gondola/Chair", occupancy: 6, hasBubble: true }
+  "L2": { nameZh: "L2（初级高速吊椅）", nameEn: "L2 Chair", occupancy: 4 }
+  "L3": { nameZh: "L3（龙脊高速箱式）", nameEn: "L3 Gondola", occupancy: 8 }
+  "L5": { nameZh: "L5（山顶高速吊椅）", nameEn: "L5 Chair", occupancy: 8 }
+unnamedLiftLabels:
+  magic_carpet: "夜场教学魔毯"
+runOverrides:
+  "A1": { nameZh: "A1 启蒙道", isLit: true }
+  "A2": { nameZh: "A2 初学道", isLit: true }
+  "A3": { nameZh: "A3 练习道", isLit: true }
+  "A4": { nameZh: "A4 教学道", isLit: true }
+  "A5": { nameZh: "A5 欢乐道", difficulty: "easy", isLit: true }
+  "A7": { nameZh: "A7 彩霞道", isLit: true }
+  "A8": { nameZh: "A8 飞扬道", isLit: true }
+  "A9": { nameZh: "A9 追风道", isLit: true }
+  "A10": { nameZh: "A10 漫步道", isLit: true }
+  "B1": { nameZh: "B1 腾跃道" }
+  "B2": { nameZh: "B2 星光大道", isLit: true }
+  "B3": { nameZh: "B3 疾风道" }
+  "B5": { nameZh: "B5 峻岭道" }
+  "B6": { nameZh: "B6 舒悦道", isLit: true }
+  "B7": { nameZh: "B7 云端道", isLit: true }
+  "B8": { nameZh: "B8 凌空道" }
+  "B9": { nameZh: "B9 猎鹰道" }
+  "B10": { nameZh: "B10 畅滑道", isLit: true }
+  "B11": { nameZh: "B11 回旋道", isLit: true }
+  "B12": { nameZh: "B12 挑战道" }
+  "B13": { nameZh: "B13 飞瀑道" }
+  "B15": { nameZh: "B15 陡崖道" }
+  "C1": { nameZh: "C1 龙脊中级道" }
+  "C2": { nameZh: "C2 穿林道" }
+  "C3": { nameZh: "C3 飞龙贯通道" }
+  "C5": { nameZh: "C5 峻坡道" }
+  "C6": { nameZh: "C6 绝壁道" }
+  "C7": { nameZh: "C7 松涛道" }
+  "C8": { nameZh: "C8 晨曦道" }
+  "C9": { nameZh: "C9 远眺道" }
+  "C10": { nameZh: "C10 锦绣道" }
+  "D1": { nameZh: "D1 森林初道" }
+  "D2": { nameZh: "D2 林间漫道" }

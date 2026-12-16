@@ -1,0 +1,11 @@
+{
+  "name": "WTTATSNOWMAP3D",
+  "short_name": "WTTATSNOWMAP3D",
+  "description": "WTTATSNOWMAP3D — 崇礼四大雪场（万龙、云顶、太舞、富龙）交互式 3D 雪道、坡度与缆车地图",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "icons": []
+}

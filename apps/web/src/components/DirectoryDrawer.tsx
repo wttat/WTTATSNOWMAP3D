@@ -1,0 +1,168 @@
+import { useMemo, useState } from 'react';
+import { CableCar, Moon, Search, X } from 'lucide-react';
+import { DIFFICULTY_META, getLiftMeta, slopeDegToHex } from '../engine/colors';
+import { useSkiMapStore } from '../store/useSkiMapStore';
+
+type SortKey = 'length' | 'maxSlope' | 'drop' | 'difficulty';
+
+export function DirectoryDrawer() {
+  const open = useSkiMapStore((s) => s.directoryOpen);
+  const resortData = useSkiMapStore((s) => s.resortData);
+  const setDirectoryOpen = useSkiMapStore((s) => s.setDirectoryOpen);
+  const selectRun = useSkiMapStore((s) => s.selectRun);
+  const selectLift = useSkiMapStore((s) => s.selectLift);
+
+  const [tab, setTab] = useState<'runs' | 'lifts'>('runs');
+  const [query, setQuery] = useState('');
+  const [sortBy, setSortBy] = useState<SortKey>('length');
+
+  const filteredRuns = useMemo(() => {
+    if (!resortData) return [];
+    const q = query.trim().toLowerCase();
+    const list = resortData.runs.filter(
+      (r) => !q || r.nameZh.toLowerCase().includes(q) || r.nameEn.toLowerCase().includes(q) || r.code.toLowerCase().includes(q)
+    );
+    return [...list].sort((a, b) => {
+      if (sortBy === 'length') return b.metrics.length3dM - a.metrics.length3dM;
+      if (sortBy === 'maxSlope') return b.metrics.maxSlopeDeg - a.metrics.maxSlopeDeg;
+      if (sortBy === 'drop') return b.metrics.verticalDropM - a.metrics.verticalDropM;
+      return (
+        (DIFFICULTY_META[b.difficulty]?.order ?? 2) - (DIFFICULTY_META[a.difficulty]?.order ?? 2)
+      );
+    });
+  }, [resortData, query, sortBy]);
+
+  const filteredLifts = useMemo(() => {
+    if (!resortData) return [];
+    const q = query.trim().toLowerCase();
+    return resortData.lifts.filter(
+      (l) => !q || l.nameZh.toLowerCase().includes(q) || l.nameEn.toLowerCase().includes(q)
+    );
+  }, [resortData, query]);
+
+  if (!open || !resortData) return null;
+
+  return (
+    <div className="modal-backdrop" onClick={() => setDirectoryOpen(false)}>
+      <div className="drawer-panel" onClick={(e) => e.stopPropagation()}>
+        <div className="drawer-head">
+          <div>
+            <h3>{resortData.nameZh} · 雪道与缆车清单</h3>
+            <p className="drawer-sub">{resortData.tagline}</p>
+          </div>
+          <button type="button" className="icon-close" onClick={() => setDirectoryOpen(false)} aria-label="关闭清单">
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="drawer-toolbar">
+          <div className="sub-tabs">
+            <button
+              type="button"
+              className={`sub-tab ${tab === 'runs' ? 'is-active' : ''}`}
+              onClick={() => setTab('runs')}
+            >
+              雪道 ({resortData.runs.length})
+            </button>
+            <button
+              type="button"
+              className={`sub-tab ${tab === 'lifts' ? 'is-active' : ''}`}
+              onClick={() => setTab('lifts')}
+            >
+              缆车/魔毯 ({resortData.lifts.length})
+            </button>
+          </div>
+
+          <div className="search-box">
+            <Search size={14} />
+            <input
+              type="search"
+              placeholder="搜索道名、编号或缆车…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
+
+          {tab === 'runs' && (
+            <div className="sort-row">
+              <span>排序：</span>
+              {(
+                [
+                  ['length', '3D 长度'],
+                  ['maxSlope', '最大坡度'],
+                  ['drop', '落差'],
+                  ['difficulty', '难度'],
+                ] as [SortKey, string][]
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  className={`sort-pill ${sortBy === key ? 'is-active' : ''}`}
+                  onClick={() => setSortBy(key)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="drawer-list">
+          {tab === 'runs'
+            ? filteredRuns.map((run) => {
+                const meta = DIFFICULTY_META[run.difficulty] ?? DIFFICULTY_META.intermediate;
+                return (
+                  <button
+                    key={run.id}
+                    type="button"
+                    className="dir-item"
+                    onClick={() => selectRun(run.id)}
+                  >
+                    <span className="dir-dot" style={{ backgroundColor: meta.hex }} />
+                    <div className="dir-main">
+                      <div className="dir-name">
+                        {run.nameZh}
+                        {run.isLit && <Moon size={12} className="lit-inline" />}
+                      </div>
+                      <div className="dir-meta">
+                        {meta.label} · 落差 {run.metrics.verticalDropM}m · 均坡 {run.metrics.avgSlopeDeg}° · 最大{' '}
+                        <span style={{ color: slopeDegToHex(run.metrics.maxSlopeDeg), fontWeight: 600 }}>
+                          {run.metrics.maxSlopeDeg}°
+                        </span>
+                      </div>
+                    </div>
+                    <span className="dir-right">
+                      {run.metrics.length3dM >= 1000
+                        ? `${(run.metrics.length3dM / 1000).toFixed(2)}km`
+                        : `${run.metrics.length3dM}m`}
+                    </span>
+                  </button>
+                );
+              })
+            : filteredLifts.map((lift) => {
+                const meta = getLiftMeta(lift.type);
+                return (
+                  <button
+                    key={lift.id}
+                    type="button"
+                    className="dir-item"
+                    onClick={() => selectLift(lift.id)}
+                  >
+                    <span className="dir-lift-icon" style={{ backgroundColor: meta.badgeBg }}>
+                      <CableCar size={13} />
+                    </span>
+                    <div className="dir-main">
+                      <div className="dir-name">{lift.nameZh}</div>
+                      <div className="dir-meta">
+                        {meta.label} · 爬升 +{lift.metrics.verticalRiseM}m · 可达 {lift.servesRunIds.length} 道
+                      </div>
+                    </div>
+                    <span className="dir-right">{lift.metrics.length3dM}m</span>
+                  </button>
+                );
+              })}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,139 @@
+{
+  "schemaVersion": "1.0.0",
+  "builtAt": "2026-12-16",
+  "attribution": "Data from OpenSkiData / OpenSkiMap.org, © OpenStreetMap contributors (ODbL), Skimap.org, Who's On First, © Mapterhorn; Elevation via AWS Terrain Tiles.",
+  "resorts": [
+    {
+      "id": "wanlong",
+      "nameZh": "万龙度假天堂",
+      "nameEn": "Wanlong Paradise Resort",
+      "tagline": "高级道云集 · 粉雪天堂 · 最长雪季",
+      "minElevM": 1538,
+      "maxElevM": 2102,
+      "verticalDropM": 564,
+      "runCount": 32,
+      "totalRunLengthKm": 32.4,
+      "liftCount": 9,
+      "aerialLiftCount": 8,
+      "nightSkiing": false,
+      "bundleBytes": 2688824,
+      "files": {
+        "resort.json": {
+          "bytes": 232766,
+          "sha256": "3b470a88fd0047a6"
+        },
+        "terrain.glb": {
+          "bytes": 2145564,
+          "sha256": "43266bcb927b36fb"
+        },
+        "albedo.webp": {
+          "bytes": 57396,
+          "sha256": "c384d4eaa733b92d"
+        },
+        "slope.webp": {
+          "bytes": 253098,
+          "sha256": "d832a99c9f44bc25"
+        }
+      }
+    },
+    {
+      "id": "genting",
+      "nameZh": "云顶滑雪公园",
+      "nameEn": "Genting Resort Secret Garden",
+      "tagline": "2022冬奥赛场 · 加热防风罩高速缆车 · 全地形公园",
+      "minElevM": 1657,
+      "maxElevM": 2101,
+      "verticalDropM": 444,
+      "runCount": 34,
+      "totalRunLengthKm": 28.7,
+      "liftCount": 7,
+      "aerialLiftCount": 6,
+      "nightSkiing": true,
+      "bundleBytes": 2627395,
+      "files": {
+        "resort.json": {
+          "bytes": 201841,
+          "sha256": "2562a226285cbb9d"
+        },
+        "terrain.glb": {
+          "bytes": 2145564,
+          "sha256": "65e898170db83a73"
+        },
+        "albedo.webp": {
+          "bytes": 47262,
+          "sha256": "2ba766c38f59c0f2"
+        },
+        "slope.webp": {
+          "bytes": 232728,
+          "sha256": "dc1abd85f0421802"
+        }
+      }
+    },
+    {
+      "id": "thaiwoo",
+      "nameZh": "太舞滑雪小镇",
+      "nameEn": "Thaiwoo Ski Resort",
+      "tagline": "崇礼主峰玉石梁 · 510m大落差 · 舞步命名雪道",
+      "minElevM": 1657,
+      "maxElevM": 2161,
+      "verticalDropM": 504,
+      "runCount": 24,
+      "totalRunLengthKm": 18.6,
+      "liftCount": 10,
+      "aerialLiftCount": 4,
+      "nightSkiing": true,
+      "bundleBytes": 2546445,
+      "files": {
+        "resort.json": {
+          "bytes": 137231,
+          "sha256": "cbc9eb3dfff2ae89"
+        },
+        "terrain.glb": {
+          "bytes": 2145572,
+          "sha256": "ac112d21c2184719"
+        },
+        "albedo.webp": {
+          "bytes": 51636,
+          "sha256": "3789df3c95dd1405"
+        },
+        "slope.webp": {
+          "bytes": 212006,
+          "sha256": "78e8446f965585a7"
+        }
+      }
+    },
+    {
+      "id": "fulong",
+      "nameZh": "富龙滑雪场",
+      "nameEn": "Fulong Ski Resort",
+      "tagline": "紧邻崇礼城区 · 招牌夜场灯光 · 地形公园友好",
+      "minElevM": 1294,
+      "maxElevM": 1714,
+      "verticalDropM": 420,
+      "runCount": 36,
+      "totalRunLengthKm": 20.5,
+      "liftCount": 9,
+      "aerialLiftCount": 4,
+      "nightSkiing": true,
+      "bundleBytes": 2547358,
+      "files": {
+        "resort.json": {
+          "bytes": 161064,
+          "sha256": "4b4fb8861b7ab6c7"
+        },
+        "terrain.glb": {
+          "bytes": 2145564,
+          "sha256": "46bd1590d3b520ff"
+        },
+        "albedo.webp": {
+          "bytes": 50896,
+          "sha256": "09cf0d79fb08b3c0"
+        },
+        "slope.webp": {
+          "bytes": 189834,
+          "sha256": "7d2b7a9545665898"
+        }
+      }
+    }
+  ]
+}

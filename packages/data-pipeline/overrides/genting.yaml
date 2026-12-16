@@ -1,0 +1,20 @@
+id: genting
+nameZh: 云顶滑雪公园
+nameEn: Genting Resort Secret Garden
+tagline: 2022冬奥赛场 · 加热防风罩高速缆车 · 全地形公园
+region: 河北张家口 · 崇礼
+verticalExaggeration: 1.22
+paddingM: 900
+nightSkiing: true
+cameraAzimuthDeg: 70
+cameraElevationDeg: 35
+liftNameOverrides:
+  "1索, Lift 1": { nameZh: "1索（金花阁高速箱式）", nameEn: "Lift 1 Gondola", occupancy: 8, hasBubble: true, isHeated: true }
+  "3索, Lift 3": { nameZh: "3索（高速吊椅）", nameEn: "Lift 3 Chair", occupancy: 4, hasBubble: false, isHeated: false }
+  "5索, Lift 5": { nameZh: "5索（防风加热吊椅）", nameEn: "Lift 5 Chair", occupancy: 4, hasBubble: true, isHeated: true }
+  "6索": { nameZh: "6索（防风加热吊椅）", nameEn: "Lift 6 Chair", occupancy: 4, hasBubble: true, isHeated: true }
+  "22索, Life 22": { nameZh: "22索（防风加热六人椅）", nameEn: "Lift 22 Chair", occupancy: 6, hasBubble: true, isHeated: true }
+unnamedLiftLabels:
+  chair_lift: "公园连接吊椅"
+  magic_carpet: "教学区魔毯"
+runOverrides: {}

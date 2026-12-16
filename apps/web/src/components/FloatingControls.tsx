@@ -1,0 +1,179 @@
+import { useEffect, useRef } from 'react';
+import {
+  Compass,
+  Eye,
+  EyeOff,
+  Flame,
+  Info,
+  Layers,
+  List,
+  LocateFixed,
+  Moon,
+  Pause,
+  Play,
+  Sun,
+} from 'lucide-react';
+import { startBrowserGeolocation } from '../bridge/geolocation';
+import { useSkiMapStore } from '../store/useSkiMapStore';
+import type { CameraPreset } from '../types/resort';
+
+const CAMERA_CYCLE: { id: CameraPreset; label: string }[] = [
+  { id: 'overview', label: '全景' },
+  { id: 'summit', label: '山顶' },
+  { id: 'topDown', label: '俯视' },
+];
+
+export function FloatingControls() {
+  const stopGeoRef = useRef<(() => void) | null>(null);
+
+  const resortData = useSkiMapStore((s) => s.resortData);
+  const trailColorMode = useSkiMapStore((s) => s.trailColorMode);
+  const terrainLayerMode = useSkiMapStore((s) => s.terrainLayerMode);
+  const nightMode = useSkiMapStore((s) => s.nightMode);
+  const animateLifts = useSkiMapStore((s) => s.animateLifts);
+  const showLabels = useSkiMapStore((s) => s.showLabels);
+  const activeCameraPreset = useSkiMapStore((s) => s.activeCameraPreset);
+  const gps = useSkiMapStore((s) => s.gps);
+
+  const setTrailColorMode = useSkiMapStore((s) => s.setTrailColorMode);
+  const setTerrainLayerMode = useSkiMapStore((s) => s.setTerrainLayerMode);
+  const toggleNightMode = useSkiMapStore((s) => s.toggleNightMode);
+  const toggleAnimateLifts = useSkiMapStore((s) => s.toggleAnimateLifts);
+  const toggleShowLabels = useSkiMapStore((s) => s.toggleShowLabels);
+  const triggerCameraPreset = useSkiMapStore((s) => s.triggerCameraPreset);
+  const setDirectoryOpen = useSkiMapStore((s) => s.setDirectoryOpen);
+  const setInfoOpen = useSkiMapStore((s) => s.setInfoOpen);
+  const setGps = useSkiMapStore((s) => s.setGps);
+
+  useEffect(() => {
+    return () => {
+      stopGeoRef.current?.();
+    };
+  }, [resortData?.id]);
+
+  const handleCycleCamera = () => {
+    const idx = CAMERA_CYCLE.findIndex((c) => c.id === activeCameraPreset);
+    const next = CAMERA_CYCLE[(idx + 1) % CAMERA_CYCLE.length];
+    triggerCameraPreset(next.id);
+  };
+
+  const handleToggleGps = () => {
+    if (!resortData) return;
+    if (gps.status === 'locating' || gps.status === 'active') {
+      stopGeoRef.current?.();
+      stopGeoRef.current = null;
+      setGps({ status: 'idle' });
+      return;
+    }
+    stopGeoRef.current?.();
+    stopGeoRef.current = startBrowserGeolocation(resortData, (nextState) => {
+      setGps(nextState);
+    });
+  };
+
+  const currentCamLabel = CAMERA_CYCLE.find((c) => c.id === activeCameraPreset)?.label ?? '全景';
+
+  return (
+    <>
+      <aside className="floating-controls" aria-label="地图图层与视角控制">
+        <button
+          type="button"
+          className={`ctrl-btn ${trailColorMode === 'slope' ? 'is-accent' : ''}`}
+          onClick={() => setTrailColorMode(trailColorMode === 'difficulty' ? 'slope' : 'difficulty')}
+          title="切换雪道按难度或实时坡度着色"
+        >
+          <Flame size={18} />
+          <span>{trailColorMode === 'slope' ? '坡度' : '难度'}</span>
+        </button>
+
+        <button
+          type="button"
+          className={`ctrl-btn ${terrainLayerMode === 'slope' ? 'is-accent' : ''}`}
+          onClick={() => setTerrainLayerMode(terrainLayerMode === 'winter' ? 'slope' : 'winter')}
+          title="切换整山坡度热力分析底图"
+        >
+          <Layers size={18} />
+          <span>{terrainLayerMode === 'slope' ? '山坡热力' : '雪山'}</span>
+        </button>
+
+        <button
+          type="button"
+          className="ctrl-btn"
+          onClick={handleCycleCamera}
+          title="切换预设 3D 视角（全景 / 山顶 / 俯视）"
+        >
+          <Compass size={18} />
+          <span>{currentCamLabel}</span>
+        </button>
+
+        <button
+          type="button"
+          className={`ctrl-btn ${animateLifts ? 'is-on' : ''}`}
+          onClick={toggleAnimateLifts}
+          title="开关缆车动态吊厢（关闭可省电）"
+        >
+          {animateLifts ? <Pause size={18} /> : <Play size={18} />}
+          <span>缆车</span>
+        </button>
+
+        {resortData?.summary.nightSkiing && (
+          <button
+            type="button"
+            className={`ctrl-btn ${nightMode ? 'is-night' : ''}`}
+            onClick={toggleNightMode}
+            title="切换夜场灯光氛围"
+          >
+            {nightMode ? <Sun size={18} /> : <Moon size={18} />}
+            <span>夜场</span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          className={`ctrl-btn ${showLabels ? 'is-on' : ''}`}
+          onClick={toggleShowLabels}
+          title="显示或隐藏雪道/缆车名称标签"
+        >
+          {showLabels ? <Eye size={18} /> : <EyeOff size={18} />}
+          <span>标注</span>
+        </button>
+
+        <button
+          type="button"
+          className={`ctrl-btn ${gps.status === 'active' || gps.status === 'locating' ? 'is-accent' : ''}`}
+          onClick={handleToggleGps}
+          title="获取实时 GPS 位置并投影至 3D 雪场"
+        >
+          <LocateFixed size={18} />
+          <span>定位</span>
+        </button>
+
+        <button
+          type="button"
+          className="ctrl-btn"
+          onClick={() => setDirectoryOpen(true)}
+          title="打开全部雪道与缆车列表"
+        >
+          <List size={18} />
+          <span>清单</span>
+        </button>
+
+        <button
+          type="button"
+          className="ctrl-btn"
+          onClick={() => setInfoOpen(true)}
+          title="坡度图例、离线缓存与数据来源"
+        >
+          <Info size={18} />
+          <span>图例</span>
+        </button>
+      </aside>
+
+      {gps.message && gps.status !== 'idle' && (
+        <div className={`gps-toast is-${gps.status}`}>
+          <span>{gps.message}</span>
+        </div>
+      )}
+    </>
+  );
+}

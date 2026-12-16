@@ -1,0 +1,20 @@
+id: thaiwoo
+nameZh: 太舞滑雪小镇
+nameEn: Thaiwoo Ski Resort
+tagline: 崇礼主峰玉石梁 · 510m大落差 · 舞步命名雪道
+region: 河北张家口 · 崇礼
+verticalExaggeration: 1.22
+paddingM: 900
+nightSkiing: true
+cameraAzimuthDeg: 35
+cameraElevationDeg: 34
+liftNameOverrides:
+  "4 - Time Warp Express, 4索 - 时空隧道": { nameZh: "4索（时空隧道箱式）", nameEn: "Lift 4 Time Warp Express", occupancy: 8 }
+  "8, 8索": { nameZh: "8索（高速六人椅）", nameEn: "Lift 8 Chair", occupancy: 6 }
+  "9 - Galaxy Express, 9索 - 星际快车": { nameZh: "9索（星际快车吊椅）", nameEn: "Lift 9 Galaxy Express", occupancy: 4 }
+  "10 - Light Speed Express, 10索 - 闪电先锋": { nameZh: "10索（闪电先锋吊椅）", nameEn: "Lift 10 Light Speed Express", occupancy: 6 }
+unnamedLiftLabels:
+  magic_carpet: "小镇初级魔毯"
+runOverrides:
+  "7": { nameZh: "7号连接道", nameEn: "Run 7", difficulty: "intermediate" }
+  "8A": { nameZh: "8A 曳步支道", nameEn: "8A Shuffle Link", difficulty: "easy" }

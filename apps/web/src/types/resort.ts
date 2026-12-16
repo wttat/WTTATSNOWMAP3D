@@ -1,0 +1,179 @@
+export type ResortId = 'wanlong' | 'genting' | 'thaiwoo' | 'fulong';
+
+export type DifficultyLevel = 'novice' | 'easy' | 'intermediate' | 'advanced' | 'expert';
+
+export type LiftType = 'gondola' | 'chair_lift' | 'mixed_lift' | 'magic_carpet' | string;
+
+export type TrailColorMode = 'difficulty' | 'slope';
+export type TerrainLayerMode = 'winter' | 'slope';
+export type CameraPreset = 'overview' | 'summit' | 'topDown';
+export type DifficultyFilter = 'all' | 'beginner' | 'intermediate' | 'advanced' | 'lit';
+
+export interface ManifestResortEntry {
+  id: ResortId;
+  nameZh: string;
+  nameEn: string;
+  tagline: string;
+  minElevM: number;
+  maxElevM: number;
+  verticalDropM: number;
+  runCount: number;
+  totalRunLengthKm: number;
+  liftCount: number;
+  aerialLiftCount: number;
+  nightSkiing: boolean;
+  bundleBytes: number;
+  files: Record<string, { bytes: number; sha256: string }>;
+}
+
+export interface ManifestData {
+  schemaVersion: string;
+  builtAt: string;
+  attribution: string;
+  resorts: ManifestResortEntry[];
+}
+
+export interface CameraPose {
+  position: [number, number, number];
+  target: [number, number, number];
+}
+
+export interface ResortProjection {
+  utmZone: number;
+  originE: number;
+  originN: number;
+  baseElevM: number;
+  verticalExaggeration: number;
+  centerLat: number;
+  centerLng: number;
+}
+
+/** [x, y, z, elevM, slopeDeg, cumDist3dM] */
+export type RunPoint = [number, number, number, number, number, number];
+
+/** [distM, elevM, slopeDeg, x, y, z] */
+export type ProfilePoint = [number, number, number, number, number, number];
+
+export interface RunSegment {
+  difficulty: DifficultyLevel;
+  points: RunPoint[];
+}
+
+export interface RunMetrics {
+  length3dM: number;
+  horizLengthM: number;
+  verticalDropM: number;
+  maxElevM: number;
+  minElevM: number;
+  avgSlopeDeg: number;
+  avgSlopePct: number;
+  maxSlopeDeg: number;
+  maxSlopePct: number;
+}
+
+export interface SkiRun {
+  id: string;
+  code: string;
+  nameZh: string;
+  nameEn: string;
+  difficulty: DifficultyLevel;
+  difficultyCn: string;
+  isLit: boolean;
+  metrics: RunMetrics;
+  servedByLiftIds: string[];
+  segments: RunSegment[];
+  profile: ProfilePoint[];
+}
+
+export interface LiftStation {
+  pos: [number, number, number];
+  elevM: number;
+  dir: [number, number];
+}
+
+export interface LiftPylon {
+  pos: [number, number, number];
+  heightM: number;
+  dir: [number, number];
+}
+
+export interface LiftMetrics {
+  length3dM: number;
+  verticalRiseM: number;
+  minElevM: number;
+  maxElevM: number;
+  avgSlopeDeg: number;
+}
+
+export interface SkiLift {
+  id: string;
+  nameZh: string;
+  nameEn: string;
+  type: LiftType;
+  occupancy: number | null;
+  hasBubble: boolean;
+  isHeated: boolean;
+  metrics: LiftMetrics;
+  servesRunIds: string[];
+  bottomStation: LiftStation;
+  topStation: LiftStation;
+  pylons: LiftPylon[];
+  cableUp: [number, number, number][];
+  cableDown: [number, number, number][];
+}
+
+export interface ResortData {
+  id: ResortId;
+  nameZh: string;
+  nameEn: string;
+  tagline: string;
+  region: string;
+  version: string;
+  bounds: {
+    minElevM: number;
+    maxElevM: number;
+    verticalDropM: number;
+    widthM: number;
+    depthM: number;
+    radiusM: number;
+  };
+  projection: ResortProjection;
+  cameras: {
+    overview: CameraPose;
+    summit: CameraPose;
+    topDown: CameraPose;
+  };
+  summary: {
+    runCount: number;
+    totalRunLengthKm: number;
+    liftCount: number;
+    aerialLiftCount: number;
+    nightSkiing: boolean;
+    litRunCount: number;
+  };
+  runs: SkiRun[];
+  lifts: SkiLift[];
+}
+
+export interface GpsPositionState {
+  status: 'idle' | 'locating' | 'active' | 'out_of_bounds' | 'error';
+  lat?: number;
+  lng?: number;
+  altitude?: number | null;
+  accuracy?: number;
+  localPos?: [number, number, number];
+  nearestRunName?: string;
+  message?: string;
+}
+
+export interface ProjectedLabel {
+  id: string;
+  kind: 'run' | 'lift' | 'peak';
+  text: string;
+  subtext?: string;
+  badgeColor: string;
+  x: number;
+  y: number;
+  priority: number;
+  selected: boolean;
+}

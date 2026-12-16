@@ -1,0 +1,57 @@
+# WTTATSNOWMAP3D 数据契约规范 (`resort.json` / `manifest.json`)
+
+本文档定义离线数据管线（`packages/data-pipeline`）与 Web 前端（`apps/web`）之间的数据接口规范。
+
+## 1. 坐标与高程约定
+
+- **投影基准**：WGS-84 经纬度投影至 **UTM Zone 50N（EPSG:32650）**，单位为米。
+- **局部右手坐标系（Three.js）**：
+  - `x = easting - originE`（正东为 `+X`）
+  - `z = -(northing - originN)`（正南为 `+Z`，使默认北方朝向 `-Z`）
+  - `y = (elevationM - baseElevM) * verticalExaggeration`
+- **真实数值解耦**：`verticalExaggeration`（默认 `1.18`）仅用于 3D 网格视觉表现；所有雪道/缆车指标（3D 长度、落差、海拔、平均/最大坡度、海拔剖面）均严格基于**未经夸张的真实高程 `elevationM`** 离线计算。
+
+## 2. 资源包目录结构
+
+```text
+public/resorts/
+├── manifest.json
+├── wanlong/
+│   ├── resort.json        # 雪场元数据、聚合雪道、3D缆车+塔架+索道、剖面数据
+│   ├── terrain.glb        # 简化山体网格 (glTF 2.0 Binary)
+│   ├── albedo.webp        # 1024x1024 雪山冬季地貌与林区光照纹理
+│   └── slope.webp         # 1024x1024 整山真实坡度热力编码纹理
+├── genting/
+├── thaiwoo/
+└── fulong/
+```
+
+## 3. `resort.json` 核心结构
+
+- `id`: 稳定雪场标识（`wanlong` | `genting` | `thaiwoo` | `fulong`）
+- `nameZh` / `nameEn` / `tagline` / `region`
+- `bounds`: `{ minElevM, maxElevM, verticalDropM, widthM, depthM, radiusM }`
+- `projection`: `{ utmZone: 50, originE, originN, baseElevM, verticalExaggeration, centerLat, centerLng }`
+- `cameras`: `{ overview, summit, topDown }` 预设相机位姿 `[x, y, z]` 与目标 `[tx, ty, tz]`
+- `summary`: `{ runCount, totalRunLengthKm, liftCount, aerialLiftCount, nightSkiing }`
+- `runs[]`: 聚合后的逻辑雪道数组
+  - `id`: 稳定业务主键（不依赖每日变化的 OpenSkiData 内容哈希）
+  - `code` / `nameZh` / `nameEn` / `difficulty`（`novice` | `easy` | `intermediate` | `advanced` | `expert`）
+  - `isLit`: 是否支持夜场
+  - `metrics`: `{ length3dM, horizLengthM, verticalDropM, maxElevM, minElevM, avgSlopeDeg, avgSlopePct, maxSlopeDeg, maxSlopePct }`
+  - `servedByLiftIds`: 可直达该雪道起点的关联缆车 ID 列表
+  - `segments[]`: 分段几何（每段含独立 `difficulty`、`points: [x, y, z, elevM, slopeDeg, distM][]`）
+  - `profile`: 抽稀后的主海拔-坡度剖面 `[distM, elevM, slopeDeg, x, y, z][]`（用于底部剖面图拖拽与 3D 游标联动）
+- `lifts[]`: 3D 缆车数组
+  - `id` / `nameZh` / `nameEn` / `type`（`gondola` | `chair_lift` | `mixed_lift` | `magic_carpet`）
+  - `occupancy` / `hasBubble` / `isHeated`
+  - `metrics`: `{ length3dM, verticalRiseM, minElevM, maxElevM, avgSlopeDeg }`
+  - `servesRunIds`: 乘坐该缆车可到达的雪道 ID 列表
+  - `bottomStation` / `topStation`: `{ pos: [x, y, z], elevM, dir: [dx, dz] }`
+  - `pylons[]`: 塔架位置与高度 `{ pos: [x, y, z], heightM, dir: [dx, dz] }`
+  - `cableUp` / `cableDown`: 含悬链线下垂的上下行双线 3D 点列 `[x, y, z][]`
+
+## 4. 数据来源与 ODbL 署名规范
+
+所有雪道与缆车基础矢量来源于 OpenSkiData / OpenSkiMap（基于 OpenStreetMap），地形高程来源于 AWS Terrarium（融合 Copernicus/SRTM/ALOS 公开高程）。前端页面须保留以下署名：
+> Data from OpenSkiData / OpenSkiMap.org, © OpenStreetMap contributors (ODbL), Skimap.org, Who's On First, © Mapterhorn; Elevation tiles via AWS Terrain Tiles.

@@ -1,0 +1,13 @@
+# Dependencies & build outputs
+node_modules/
+apps/web/dist/
+packages/data-pipeline/.venv/
+packages/data-pipeline/cache/
+packages/data-pipeline/**/__pycache__/
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/
