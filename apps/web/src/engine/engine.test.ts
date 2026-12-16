@@ -27,6 +27,20 @@ describe('UTM 50N projection', () => {
     expect(z).toBeCloseTo(0, 4);
     expect(y).toBeCloseTo(360, 4);
   });
+
+  it('projects Jilin (Zone 52N) and Xinjiang (Zone 45N / 46N) resorts near their UTM central meridians', () => {
+    const beidahu = latLonToUtm(43.41256, 126.61787, 52);
+    expect(beidahu.easting).toBeGreaterThan(300_000);
+    expect(beidahu.easting).toBeLessThan(320_000);
+
+    const jikepulin = latLonToUtm(48.60695, 87.54875, 45);
+    expect(jikepulin.easting).toBeGreaterThan(530_000);
+    expect(jikepulin.easting).toBeLessThan(550_000);
+
+    const koktokay = latLonToUtm(47.17766, 90.04864, 46);
+    expect(koktokay.easting).toBeGreaterThan(270_000);
+    expect(koktokay.easting).toBeLessThan(285_000);
+  });
 });
 
 describe('slope heatmap & filters', () => {

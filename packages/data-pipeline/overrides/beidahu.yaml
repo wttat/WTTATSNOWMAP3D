@@ -1,0 +1,17 @@
+id: beidahu
+nameZh: 北大湖滑雪度假区
+nameEn: Beidahu Ski Resort
+tagline: 889m超大落差 · 雾凇粉雪 · 亚洲顶级竞赛雪场
+region: 吉林省 · 吉林市
+utmZone: 52
+verticalExaggeration: 1.18
+paddingM: 1000
+nightSkiing: true
+cameraAzimuthDeg: 30
+cameraElevationDeg: 34
+liftNameOverrides: {}
+unnamedLiftLabels:
+  gondola: "高速箱式缆车"
+  chair_lift: "高速吊椅"
+  magic_carpet: "教学区魔毯"
+runOverrides: {}

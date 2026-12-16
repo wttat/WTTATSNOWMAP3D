@@ -1,0 +1,17 @@
+id: jikepulin
+nameZh: 禾木吉克普林国际滑雪度假区
+nameEn: Hemu Jikepulin Ski Resort
+tagline: 1380m中国最大落差 · 阿勒泰超长粉雪季 · 68km雪道
+region: 新疆 · 阿勒泰禾木
+utmZone: 45
+verticalExaggeration: 1.12
+paddingM: 1100
+nightSkiing: false
+cameraAzimuthDeg: 20
+cameraElevationDeg: 32
+liftNameOverrides: {}
+unnamedLiftLabels:
+  gondola: "高速箱式缆车"
+  chair_lift: "高速吊椅"
+  magic_carpet: "教学区魔毯"
+runOverrides: {}

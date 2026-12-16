@@ -19,10 +19,19 @@ CACHE_DIR = Path(__file__).resolve().parent.parent / "cache"
 OUT_FILE = CACHE_DIR / "openskidata_resorts.json"
 
 TARGET_RESORTS: dict[str, list[str]] = {
-    "wanlong": ["Wanlong Paradise", "万龙度假天堂"],
-    "genting": ["密苑云顶", "Yunding Resort", "云顶滑雪公园"],
-    "thaiwoo": ["太舞滑雪场", "Thaiwoo"],
+    # 崇礼 (UTM 50N)
+    "wanlong": ["Wanlong Paradise", "万龙度假天堂", "万龙滑雪场"],
+    "genting": ["密苑云顶", "Yunding Resort", "Genting Resort", "云顶滑雪公园"],
+    "thaiwoo": ["太舞滑雪场", "太舞滑雪小镇", "Thaiwoo"],
     "fulong": ["富龙滑雪场", "Fulong"],
+    # 吉林 (UTM 52N)
+    "beidahu": ["Beidahu Ski Resort", "北大湖滑雪度假区", "北大湖滑雪场", "北大湖"],
+    "songhuahu": ["Songhua Lake Ski Resort", "Vanke Songhua", "松花湖滑雪场", "松花湖"],
+    # 新疆 (UTM 45N / 46N)
+    "jikepulin": ["禾木（吉克普林）", "吉克普林", "Jikepulin"],
+    "koktokay": ["Koktokay Ski Resort", "可可托海滑雪场", "可可托海国际滑雪"],
+    "jiangjunshan": ["将军山滑雪场", "将军山国际滑雪", "Jiangjunshan"],
+    "silkroad": ["丝绸之路滑雪场", "丝绸之路国际", "Silk Road Ski Resort"],
 }
 
 ENDPOINTS = {
@@ -32,23 +41,36 @@ ENDPOINTS = {
     "spots": "https://tiles.openskimap.org/geojson/spots.geojson",
 }
 
-# Active target bounding box (lon_min, lat_min, lon_max, lat_max)
-TARGET_BBOX = (115.25, 40.85, 115.50, 41.02)
+# Per-resort geographic bounding boxes (lon_min, lat_min, lon_max, lat_max)
+RESORT_BBOXES: dict[str, tuple[float, float, float, float]] = {
+    "wanlong": (115.32, 40.91, 115.46, 41.01),
+    "genting": (115.36, 40.91, 115.48, 41.01),
+    "thaiwoo": (115.38, 40.86, 115.50, 40.96),
+    "fulong": (115.25, 40.92, 115.36, 41.02),
+    "beidahu": (126.45, 43.30, 126.80, 43.54),
+    "songhuahu": (126.45, 43.55, 126.80, 43.80),
+    "jikepulin": (87.30, 48.45, 87.80, 48.75),
+    "koktokay": (89.80, 47.00, 90.30, 47.35),
+    "jiangjunshan": (87.95, 47.70, 88.35, 47.98),
+    "silkroad": (87.25, 43.32, 87.60, 43.58),
+}
+
+PREFILTER_BYTES = (b'"CN"', b"115.", b"126.", b"87.", b"88.", b"89.", b"90.")
 
 
-def match_resort_from_text(text: str) -> str | None:
-    for slug, keywords in TARGET_RESORTS.items():
-        for kw in keywords:
+def match_resort_from_text(text: str, candidate_slugs: list[str] | None = None) -> str | None:
+    slugs = candidate_slugs if candidate_slugs is not None else list(TARGET_RESORTS.keys())
+    for slug in slugs:
+        for kw in TARGET_RESORTS[slug]:
             if kw in text:
                 return slug
     return None
 
 
-def feature_in_bbox(geom: dict[str, Any], bbox: tuple[float, float, float, float]) -> bool:
-    lon_min, lat_min, lon_max, lat_max = bbox
+def feature_first_point(geom: dict[str, Any]) -> tuple[float, float] | None:
     coords = geom.get("coordinates")
     if not coords:
-        return False
+        return None
 
     def first_point(c: Any) -> tuple[float, float] | None:
         if isinstance(c, (list, tuple)) and c:
@@ -57,16 +79,24 @@ def feature_in_bbox(geom: dict[str, Any], bbox: tuple[float, float, float, float
             return first_point(c[0])
         return None
 
-    pt = first_point(coords)
+    return first_point(coords)
+
+
+def matching_bbox_slugs(geom: dict[str, Any]) -> list[str]:
+    pt = feature_first_point(geom)
     if not pt:
-        return False
+        return []
     lon, lat = pt
-    return lon_min <= lon <= lon_max and lat_min <= lat <= lat_max
+    hits: list[str] = []
+    for slug, (lon_min, lat_min, lon_max, lat_max) in RESORT_BBOXES.items():
+        if lon_min <= lon <= lon_max and lat_min <= lat <= lat_max:
+            hits.append(slug)
+    return hits
 
 
 def stream_filter_geojson(url: str, label: str, area_id_to_slug: dict[str, str] | None = None) -> list[dict[str, Any]]:
     print(f"[fetch] Streaming {label} from {url} ...", flush=True)
-    cmd = [CURL_BIN, "-sSL", "--compressed", "--max-time", "240", url]
+    cmd = [CURL_BIN, "-sSL", "--compressed", "--max-time", "300", url]
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     assert proc.stdout is not None
 
@@ -75,8 +105,7 @@ def stream_filter_geojson(url: str, label: str, area_id_to_slug: dict[str, str] 
 
     for raw_line in proc.stdout:
         line_count += 1
-        # Fast byte-level prefilter: China ISO code or known resort substrings
-        if b'"CN"' not in raw_line and b'115.' not in raw_line:
+        if not any(tok in raw_line for tok in PREFILTER_BYTES):
             continue
         text = raw_line.decode("utf-8", errors="ignore").strip().rstrip(",")
         if not text.startswith("{") or '"Feature"' not in text:
@@ -87,22 +116,28 @@ def stream_filter_geojson(url: str, label: str, area_id_to_slug: dict[str, str] 
             continue
 
         geom = feat.get("geometry") or {}
-        if not feature_in_bbox(geom, TARGET_BBOX):
+        bbox_slugs = matching_bbox_slugs(geom)
+        if not bbox_slugs:
             continue
 
         props = feat.get("properties") or {}
         slug: str | None = None
 
         if label == "ski_areas":
-            slug = match_resort_from_text(str(props.get("name") or ""))
+            slug = match_resort_from_text(str(props.get("name") or ""), bbox_slugs)
         else:
             for sa in props.get("skiAreas") or []:
                 sa_props = sa.get("properties") or {}
                 sa_id = sa_props.get("id")
-                if area_id_to_slug and sa_id in area_id_to_slug:
+                if area_id_to_slug and sa_id in area_id_to_slug and area_id_to_slug[sa_id] in bbox_slugs:
                     slug = area_id_to_slug[sa_id]
                     break
-                slug = match_resort_from_text(str(sa_props.get("name") or ""))
+                slug = match_resort_from_text(str(sa_props.get("name") or ""), bbox_slugs)
+                if slug:
+                    break
+            # Fallback: if only one configured resort exists in this bbox and the feature has no skiAreas linkage
+            if slug is None and len(bbox_slugs) == 1 and not (props.get("skiAreas") or []):
+                slug = bbox_slugs[0]
                 if slug:
                     break
 

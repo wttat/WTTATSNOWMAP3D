@@ -1,4 +1,14 @@
-export type ResortId = 'wanlong' | 'genting' | 'thaiwoo' | 'fulong';
+export type ResortId =
+  | 'wanlong'
+  | 'genting'
+  | 'thaiwoo'
+  | 'fulong'
+  | 'beidahu'
+  | 'songhuahu'
+  | 'jikepulin'
+  | 'koktokay'
+  | 'jiangjunshan'
+  | 'silkroad';
 
 export type DifficultyLevel = 'novice' | 'easy' | 'intermediate' | 'advanced' | 'expert';
 

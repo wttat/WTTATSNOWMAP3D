@@ -3,7 +3,7 @@
 面向 **iOS Safari / 移动端浏览器 / PWA** 的纯静态 3D 雪场交互式地图前端，零后端依赖，支持雪山弱网离线缓存、雪道坡度/长度/落差剖面联动分析、立体 3D 缆车结构、高清 WGS-84 实景卫星底图、Open-Meteo 山顶/山脚双海拔 7 天与逐小时天气（蒲福风级）以及雪道级 GPS 定位。
 
 - **在线访问（HTTPS）**：https://wttat.github.io/WTTATSNOWMAP3D/
-- **当前已收录雪场**：万龙、云顶、太舞、富龙（架构支持按需持续扩展更多雪场）
+- **已配置雪区与雪场**：崇礼（万龙 / 云顶 / 太舞 / 富龙）、吉林（北大湖 / 松花湖）、新疆（禾木吉克普林 / 可可托海 / 将军山 / 丝绸之路）
 
 ## 目录结构
 
@@ -50,7 +50,7 @@ packages/data-pipeline/.venv/bin/pip install -r packages/data-pipeline/requireme
 
 python3 packages/data-pipeline/scripts/fetch_openskidata.py
 python3 packages/data-pipeline/scripts/build_resorts.py
-python3 packages/data-pipeline/scripts/bake_satellite.py wanlong genting thaiwoo fulong
+python3 packages/data-pipeline/scripts/bake_satellite.py
 python3 packages/data-pipeline/scripts/validate_bundle.py
 ```
 

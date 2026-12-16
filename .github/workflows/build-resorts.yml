@@ -1,0 +1,61 @@
+name: Build 3D Resort Assets (OpenSkiData + DEM + Satellite)
+
+on:
+  workflow_dispatch:
+    inputs:
+      resorts:
+        description: 'Space-separated resort slugs to build (leave empty for all configured resorts)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build-resorts:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install data pipeline dependencies
+        run: pip install -r packages/data-pipeline/requirements.txt
+
+      - name: Fetch OpenSkiData features
+        run: python3 packages/data-pipeline/scripts/fetch_openskidata.py
+
+      - name: Build 3D terrain GLB, textures, and resort.json
+        run: |
+          if [ -n "${{ inputs.resorts }}" ]; then
+            python3 packages/data-pipeline/scripts/build_resorts.py ${{ inputs.resorts }}
+          else
+            python3 packages/data-pipeline/scripts/build_resorts.py
+          fi
+
+      - name: Bake Esri World Imagery WGS-84 satellite textures
+        run: |
+          if [ -n "${{ inputs.resorts }}" ]; then
+            python3 packages/data-pipeline/scripts/bake_satellite.py ${{ inputs.resorts }}
+          else
+            python3 packages/data-pipeline/scripts/bake_satellite.py
+          fi
+
+      - name: Validate all generated resort bundles
+        run: python3 packages/data-pipeline/scripts/validate_bundle.py
+
+      - name: Commit & push generated resort assets
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apps/web/public/resorts
+          if git diff --cached --quiet; then
+            echo "No asset changes to commit."
+            exit 0
+          fi
+          git commit -m "chore(resorts): rebuild 3D resort bundles via data pipeline"
+          git push

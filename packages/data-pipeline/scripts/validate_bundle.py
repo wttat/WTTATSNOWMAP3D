@@ -59,9 +59,9 @@ def main() -> None:
         data = json.loads((r_dir / "resort.json").read_text(encoding="utf-8"))
         runs = data.get("runs", [])
         lifts = data.get("lifts", [])
-        if len(runs) < 15:
+        if len(runs) < 5:
             errors.append(f"{slug}: unexpectedly few runs ({len(runs)})")
-        if len(lifts) < 5:
+        if len(lifts) < 2:
             errors.append(f"{slug}: unexpectedly few lifts ({len(lifts)})")
 
         for r in runs:

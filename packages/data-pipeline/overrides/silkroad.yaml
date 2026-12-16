@@ -1,0 +1,17 @@
+id: silkroad
+nameZh: 丝绸之路山地度假区
+nameEn: Silk Road Mountain Resort
+tagline: 天山阳光雪场 · 艾文大道高级道 · 乌鲁木齐近郊
+region: 新疆 · 乌鲁木齐南山
+utmZone: 45
+verticalExaggeration: 1.18
+paddingM: 950
+nightSkiing: true
+cameraAzimuthDeg: 20
+cameraElevationDeg: 34
+liftNameOverrides: {}
+unnamedLiftLabels:
+  gondola: "高速箱式缆车"
+  chair_lift: "高速吊椅"
+  magic_carpet: "初级区魔毯"
+runOverrides: {}

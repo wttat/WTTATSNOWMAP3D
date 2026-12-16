@@ -29,9 +29,30 @@ const RESORT_REGIONS: ResortRegionGroup[] = [
       { id: 'fulong', short: '富龙', nameZh: '富龙滑雪场', tagline: '紧邻城区 · 招牌夜场灯光' },
     ],
   },
+  {
+    id: 'jilin',
+    nameZh: '吉林',
+    subtitle: '雾凇粉雪带',
+    resorts: [
+      { id: 'beidahu', short: '北大湖', nameZh: '北大湖滑雪度假区', tagline: '889m超大落差 · 竞赛级粉雪' },
+      { id: 'songhuahu', short: '松花湖', nameZh: '万科松花湖度假区', tagline: '590m落差 · 罗曼蒂克大道' },
+    ],
+  },
+  {
+    id: 'xinjiang',
+    nameZh: '新疆',
+    subtitle: '阿勒泰 · 天山',
+    resorts: [
+      { id: 'jikepulin', short: '吉克普林', nameZh: '禾木吉克普林', tagline: '1380m落差 · 禾木粉雪天堂' },
+      { id: 'koktokay', short: '可可托海', nameZh: '可可托海国际雪场', tagline: '3077m海拔 · 超长雪季' },
+      { id: 'jiangjunshan', short: '将军山', nameZh: '阿勒泰将军山', tagline: '城市中心高山 · 绝美夕阳' },
+      { id: 'silkroad', short: '丝绸之路', nameZh: '乌鲁木齐丝绸之路', tagline: '天山阳光雪场 · 艾文大道' },
+    ],
+  },
 ];
 
 const ALL_RESORTS: ResortOption[] = RESORT_REGIONS.flatMap((g) => g.resorts);
+const DEFAULT_READY_IDS = new Set<ResortId>(['wanlong', 'genting', 'thaiwoo', 'fulong']);
 
 export function TopHeader() {
   const manifest = useSkiMapStore((s) => s.manifest);
@@ -69,6 +90,9 @@ export function TopHeader() {
   const isCached = Boolean(cachedResorts[currentResortId]);
   const currentShort =
     ALL_RESORTS.find((r) => r.id === currentResortId)?.short ?? resortData?.nameZh ?? '雪场';
+  const readyResortIds = manifest
+    ? new Set<ResortId>(manifest.resorts.map((m) => m.id))
+    : DEFAULT_READY_IDS;
 
   const handleTogglePicker = () => {
     setPickerOpen((open) => {
@@ -130,6 +154,7 @@ export function TopHeader() {
             {RESORT_REGIONS.map((region) => {
               const isExpanded = expandedRegionId === region.id;
               const activeResort = region.resorts.find((r) => r.id === currentResortId);
+              const readyCount = region.resorts.filter((r) => readyResortIds.has(r.id)).length;
               return (
                 <div key={region.id} className={`lg-region-group ${isExpanded ? 'is-expanded' : ''}`}>
                   <button
@@ -147,7 +172,11 @@ export function TopHeader() {
                       {!isExpanded && activeResort && (
                         <span className="lg-region-current">{activeResort.short}</span>
                       )}
-                      <span className="lg-region-count">{region.resorts.length}场</span>
+                      <span className="lg-region-count">
+                        {readyCount === region.resorts.length
+                          ? `${region.resorts.length}场`
+                          : `${readyCount}/${region.resorts.length}场`}
+                      </span>
                       <ChevronRight size={14} className={`lg-region-arrow ${isExpanded ? 'is-rotated' : ''}`} />
                     </span>
                   </button>
@@ -156,6 +185,7 @@ export function TopHeader() {
                     <div className="lg-popover-grid" role="listbox" aria-label={`${region.nameZh}雪场列表`}>
                       {region.resorts.map((item) => {
                         const entry = manifest?.resorts.find((m) => m.id === item.id);
+                        const isReady = readyResortIds.has(item.id);
                         const active = item.id === currentResortId;
                         return (
                           <button
@@ -163,19 +193,22 @@ export function TopHeader() {
                             type="button"
                             role="option"
                             aria-selected={active}
-                            className={`lg-resort-option ${active ? 'is-active' : ''}`}
-                            onClick={() => handleSelectResort(item.id)}
+                            disabled={!isReady}
+                            className={`lg-resort-option ${active ? 'is-active' : ''} ${!isReady ? 'is-pending' : ''}`}
+                            onClick={() => isReady && handleSelectResort(item.id)}
                           >
                             <div className="lg-opt-top">
                               <span className="lg-opt-name">
                                 {item.short}
                                 {entry?.nightSkiing && <Moon size={11} className="lg-opt-moon" />}
                               </span>
-                              {active && (
+                              {active ? (
                                 <span className="lg-opt-check">
                                   <Check size={12} />
                                 </span>
-                              )}
+                              ) : !isReady ? (
+                                <span className="lg-opt-pending">待构建</span>
+                              ) : null}
                             </div>
                             <div className="lg-opt-meta">
                               {entry

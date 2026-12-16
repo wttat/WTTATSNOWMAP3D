@@ -1,5 +1,5 @@
-"""Pilot script: bake high-res WGS-84 satellite imagery (Esri World Imagery) onto
-a resort's exact UTM 50N terrain UV grid so we can verify real-world alignment
+"""Bake high-res WGS-84 satellite imagery (Esri World Imagery) onto
+a resort's exact UTM terrain UV grid so real-world imagery aligns tightly
 against 3D trails and ski lifts."""
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from build_resorts import latlon_to_tile_float, utm50n_to_latlon_grid
+from build_resorts import latlon_to_tile_float, utm_to_latlon_grid
 
 CURL_BIN = shutil.which("curl.exe") or shutil.which("curl") or "curl"
 PIPELINE_DIR = Path(__file__).resolve().parent.parent
@@ -24,6 +24,7 @@ OUT_ROOT = PIPELINE_DIR.parent.parent / "apps" / "web" / "public" / "resorts"
 ESRI_URL = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
 SAT_ZOOM = 15
 SAT_TEX_SIZE = 2048  # Crisp ~2.5m/px over a 5.2km resort; ~350-550 KB as WebP
+MAX_Z15_TILES = 225  # Step down to Z14 on extra-wide mountains (> ~10 km)
 
 
 def fetch_sat_tile(z: int, x: int, y: int) -> np.ndarray:
@@ -48,6 +49,7 @@ def bake_satellite_for_resort(slug: str) -> None:
     proj = resort_json["projection"]
     bounds = resort_json["bounds"]
 
+    utm_zone = int(proj.get("utmZone", 50))
     origin_e = float(proj["originE"])
     origin_n = float(proj["originN"])
     half_w = float(bounds["widthM"]) * 0.5
@@ -59,16 +61,30 @@ def bake_satellite_for_resort(slug: str) -> None:
     ee = origin_e + xx
     nn = origin_n - zz
 
-    lat_grid, lon_grid = utm50n_to_latlon_grid(ee, nn)
-    xt_f, yt_f = latlon_to_tile_float(lat_grid, lon_grid, SAT_ZOOM)
+    lat_grid, lon_grid = utm_to_latlon_grid(ee, nn, utm_zone)
+    zoom = SAT_ZOOM
+    xt_f, yt_f = latlon_to_tile_float(lat_grid, lon_grid, zoom)
 
     tx_min = int(math.floor(float(xt_f.min())))
     tx_max = int(math.floor(float(xt_f.max())))
     ty_min = int(math.floor(float(yt_f.min())))
     ty_max = int(math.floor(float(yt_f.max())))
-
     n_tiles = (tx_max - tx_min + 1) * (ty_max - ty_min + 1)
-    print(f"[sat:{slug}] Downloading/loading {n_tiles} Esri Z{SAT_ZOOM} tiles ({tx_min}..{tx_max}, {ty_min}..{ty_max})...", flush=True)
+
+    if n_tiles > MAX_Z15_TILES and zoom > 14:
+        zoom = 14
+        xt_f, yt_f = latlon_to_tile_float(lat_grid, lon_grid, zoom)
+        tx_min = int(math.floor(float(xt_f.min())))
+        tx_max = int(math.floor(float(xt_f.max())))
+        ty_min = int(math.floor(float(yt_f.min())))
+        ty_max = int(math.floor(float(yt_f.max())))
+        n_tiles = (tx_max - tx_min + 1) * (ty_max - ty_min + 1)
+
+    print(
+        f"[sat:{slug}] UTM {utm_zone}N · Downloading/loading {n_tiles} Esri Z{zoom} tiles "
+        f"({tx_min}..{tx_max}, {ty_min}..{ty_max})...",
+        flush=True,
+    )
 
     mosaic_w = (tx_max - tx_min + 1) * 256
     mosaic_h = (ty_max - ty_min + 1) * 256
@@ -76,7 +92,7 @@ def bake_satellite_for_resort(slug: str) -> None:
 
     for ty in range(ty_min, ty_max + 1):
         for tx in range(tx_min, tx_max + 1):
-            tile = fetch_sat_tile(SAT_ZOOM, tx, ty)
+            tile = fetch_sat_tile(zoom, tx, ty)
             ox = (tx - tx_min) * 256
             oy = (ty - ty_min) * 256
             mosaic[oy : oy + 256, ox : ox + 256, :] = tile
@@ -106,6 +122,14 @@ def bake_satellite_for_resort(slug: str) -> None:
 
 
 if __name__ == "__main__":
-    slugs = sys.argv[1:] or ["wanlong"]
+    if len(sys.argv) > 1:
+        slugs = sys.argv[1:]
+    else:
+        manifest_path = OUT_ROOT / "manifest.json"
+        if manifest_path.exists():
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            slugs = [r["id"] for r in manifest.get("resorts", [])]
+        else:
+            slugs = ["wanlong"]
     for s in slugs:
         bake_satellite_for_resort(s)

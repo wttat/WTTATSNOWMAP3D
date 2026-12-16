@@ -1,0 +1,17 @@
+id: koktokay
+nameZh: 可可托海国际滑雪度假区
+nameEn: Koktokay Ski Resort
+tagline: 3077m海拔 · 1213m超大落差 · 超长雪季粉雪天堂
+region: 新疆 · 阿勒泰富蕴
+utmZone: 46
+verticalExaggeration: 1.12
+paddingM: 1100
+nightSkiing: false
+cameraAzimuthDeg: 25
+cameraElevationDeg: 33
+liftNameOverrides: {}
+unnamedLiftLabels:
+  gondola: "高速箱式缆车"
+  chair_lift: "高速吊椅"
+  magic_carpet: "初级区魔毯"
+runOverrides: {}

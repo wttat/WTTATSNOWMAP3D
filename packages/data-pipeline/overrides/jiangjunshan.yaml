@@ -1,0 +1,18 @@
+id: jiangjunshan
+nameZh: 将军山国际滑雪度假区
+nameEn: Jiangjunshan Ski Resort
+tagline: 城市中心高山雪场 · 绝美夕阳雪景 · 丰富夜场
+region: 新疆 · 阿勒泰市
+utmZone: 45
+verticalExaggeration: 1.2
+paddingM: 900
+nightSkiing: true
+cameraAzimuthDeg: 35
+cameraElevationDeg: 34
+liftNameOverrides: {}
+unnamedLiftLabels:
+  gondola: "高速箱式缆车"
+  chair_lift: "高速吊椅"
+  mixed_lift: "高速箱椅混合索"
+  magic_carpet: "教学区魔毯"
+runOverrides: {}

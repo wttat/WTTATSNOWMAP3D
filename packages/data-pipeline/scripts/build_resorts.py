@@ -23,6 +23,7 @@ import re
 import shutil
 import struct
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -43,20 +44,23 @@ GRID_SIZE = 193  # 193x193 vertices -> 73,728 terrain triangles (fast & crisp on
 TEX_SIZE = 1024  # 1024x1024 WebP textures (~80-180 KB each)
 
 # ---------------------------------------------------------------------------
-# WGS-84 <-> UTM Zone 50N (EPSG:32650) projection (pure math, sub-mm accuracy)
+# WGS-84 <-> Multi-Zone UTM North projection (pure math, sub-mm accuracy)
 # ---------------------------------------------------------------------------
 WGS84_A = 6378137.0
 WGS84_F = 1.0 / 298.257223563
 WGS84_E2 = WGS84_F * (2.0 - WGS84_F)
 WGS84_EP2 = WGS84_E2 / (1.0 - WGS84_E2)
 UTM_K0 = 0.9996
-UTM_LON0_DEG = 117.0  # Zone 50N central meridian (114E..120E)
 
 
-def latlon_to_utm50n(lat_deg: float, lon_deg: float) -> tuple[float, float]:
+def utm_central_meridian_deg(utm_zone: int) -> float:
+    return (utm_zone - 1) * 6.0 - 180.0 + 3.0
+
+
+def latlon_to_utm(lat_deg: float, lon_deg: float, utm_zone: int = 50) -> tuple[float, float]:
     lat = math.radians(lat_deg)
     lon = math.radians(lon_deg)
-    lon0 = math.radians(UTM_LON0_DEG)
+    lon0 = math.radians(utm_central_meridian_deg(utm_zone))
 
     sin_lat = math.sin(lat)
     cos_lat = math.cos(lat)
@@ -95,8 +99,10 @@ def latlon_to_utm50n(lat_deg: float, lon_deg: float) -> tuple[float, float]:
     return easting, northing
 
 
-def utm50n_to_latlon_grid(easting: np.ndarray, northing: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Vectorized inverse UTM 50N -> WGS-84 (lat_deg, lon_deg)."""
+def utm_to_latlon_grid(
+    easting: np.ndarray, northing: np.ndarray, utm_zone: int = 50
+) -> tuple[np.ndarray, np.ndarray]:
+    """Vectorized inverse UTM North -> WGS-84 (lat_deg, lon_deg)."""
     x = easting - 500000.0
     y = northing
     e2 = WGS84_E2
@@ -128,13 +134,21 @@ def utm50n_to_latlon_grid(easting: np.ndarray, northing: np.ndarray) -> tuple[np
         - (5.0 + 3.0 * t1 + 10.0 * c1 - 4.0 * c1 * c1 - 9.0 * WGS84_EP2) * (d**4) / 24.0
         + (61.0 + 90.0 * t1 + 298.0 * c1 + 45.0 * t1 * t1 - 252.0 * WGS84_EP2 - 3.0 * c1 * c1) * (d**6) / 720.0
     )
-    lon = math.radians(UTM_LON0_DEG) + (
+    lon = math.radians(utm_central_meridian_deg(utm_zone)) + (
         d
         - (1.0 + 2.0 * t1 + c1) * (d**3) / 6.0
         + (5.0 - 2.0 * c1 + 28.0 * t1 - 3.0 * c1 * c1 + 8.0 * WGS84_EP2 + 24.0 * t1 * t1) * (d**5) / 120.0
     ) / cos_p
 
     return np.degrees(lat), np.degrees(lon)
+
+
+def latlon_to_utm50n(lat_deg: float, lon_deg: float) -> tuple[float, float]:
+    return latlon_to_utm(lat_deg, lon_deg, 50)
+
+
+def utm50n_to_latlon_grid(easting: np.ndarray, northing: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    return utm_to_latlon_grid(easting, northing, 50)
 
 
 # ---------------------------------------------------------------------------
@@ -198,6 +212,7 @@ class TerrainField:
         elev_grid: np.ndarray,
         base_elev: float,
         vertical_exaggeration: float,
+        utm_zone: int = 50,
     ) -> None:
         self.origin_e = origin_e
         self.origin_n = origin_n
@@ -207,6 +222,7 @@ class TerrainField:
         self.ny, self.nx = elev_grid.shape
         self.base_elev = base_elev
         self.vex = vertical_exaggeration
+        self.utm_zone = utm_zone
 
     def sample_elev(self, x: float, z: float) -> float:
         u = (x + self.half_w) / (2.0 * self.half_w) * (self.nx - 1)
@@ -226,12 +242,18 @@ class TerrainField:
         return (elev_m - self.base_elev) * self.vex
 
     def lonlat_to_local_xz(self, lon: float, lat: float) -> tuple[float, float]:
-        e, n = latlon_to_utm50n(lat, lon)
+        e, n = latlon_to_utm(lat, lon, self.utm_zone)
         return e - self.origin_e, -(n - self.origin_n)
 
 
 def sample_dem_grid(
-    origin_e: float, origin_n: float, half_w: float, half_d: float, size: int, blur_sigma: float = 0.85
+    origin_e: float,
+    origin_n: float,
+    half_w: float,
+    half_d: float,
+    size: int,
+    blur_sigma: float = 0.85,
+    utm_zone: int = 50,
 ) -> np.ndarray:
     xs = np.linspace(-half_w, half_w, size)
     zs = np.linspace(-half_d, half_d, size)  # -half_d = North, +half_d = South
@@ -239,7 +261,7 @@ def sample_dem_grid(
     ee = origin_e + xx
     nn = origin_n - zz
 
-    lat_grid, lon_grid = utm50n_to_latlon_grid(ee, nn)
+    lat_grid, lon_grid = utm_to_latlon_grid(ee, nn, utm_zone)
     xt_f, yt_f = latlon_to_tile_float(lat_grid, lon_grid, TERRARIUM_ZOOM)
 
     tx_min = int(math.floor(float(xt_f.min())))
@@ -447,8 +469,9 @@ def bake_terrain_textures(
     half_d: float,
     albedo_path: Path,
     slope_path: Path,
+    utm_zone: int = 50,
 ) -> None:
-    elev = sample_dem_grid(origin_e, origin_n, half_w, half_d, size=TEX_SIZE, blur_sigma=1.1)
+    elev = sample_dem_grid(origin_e, origin_n, half_w, half_d, size=TEX_SIZE, blur_sigma=1.1, utm_zone=utm_zone)
     dx = (2.0 * half_w) / (TEX_SIZE - 1)
     dz = (2.0 * half_d) / (TEX_SIZE - 1)
     dz_dy, dz_dx = np.gradient(elev, dz, dx)  # Note: row axis is South (+Z)
@@ -709,6 +732,23 @@ def process_run_segment(
     }
 
 
+def extract_linestrings(geom: dict[str, Any]) -> list[list[list[float]]]:
+    gtype = geom.get("type")
+    coords = geom.get("coordinates") or []
+    if gtype == "LineString" and len(coords) >= 2:
+        return [coords]
+    if gtype == "MultiLineString":
+        return [line for line in coords if isinstance(line, list) and len(line) >= 2]
+    return []
+
+
+def is_downhill_run(feat: dict[str, Any]) -> bool:
+    uses = (feat.get("properties") or {}).get("uses") or []
+    if not uses:
+        return True
+    return "downhill" in uses or "playground" in uses or "snowpark" in uses
+
+
 def build_lift_3d(
     feat: dict[str, Any],
     idx: int,
@@ -716,14 +756,18 @@ def build_lift_3d(
     field: TerrainField,
     overrides: dict[str, Any],
     unnamed_counters: dict[str, int],
-) -> dict[str, Any]:
+) -> dict[str, Any] | None:
     props = feat["properties"]
     raw_name = props.get("name")
-    lift_type = props.get("liftType") or "chair_lift"
-    coords = feat["geometry"]["coordinates"]
+    lines = extract_linestrings(feat["geometry"])
+    if not lines:
+        return None
+    # Use the longest line part for MultiLineString lifts
+    coords = max(lines, key=len)
 
     lift_ov_map = overrides.get("liftNameOverrides") or {}
     ov = lift_ov_map.get(raw_name, {}) if raw_name else {}
+    lift_type = ov.get("type") or props.get("liftType") or "chair_lift"
 
     code, name_zh, name_en = parse_bilingual_name(raw_name)
     if ov.get("nameZh"):
@@ -884,28 +928,36 @@ def build_lift_3d(
 
 def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
     overrides = yaml.safe_load((OVERRIDES_DIR / f"{slug}.yaml").read_text(encoding="utf-8"))
-    raw_runs = [f for f in raw_bundle["runs"] if f["_resortSlug"] == slug]
-    raw_lifts = [f for f in raw_bundle["lifts"] if f["_resortSlug"] == slug]
+    raw_runs = [f for f in raw_bundle["runs"] if f["_resortSlug"] == slug and is_downhill_run(f) and extract_linestrings(f["geometry"])]
+    raw_lifts = [f for f in raw_bundle["lifts"] if f["_resortSlug"] == slug and extract_linestrings(f["geometry"])]
+    if not raw_runs and not raw_lifts:
+        raise ValueError(f"No OpenSkiData runs or lifts matched for resort '{slug}'")
 
-    # Compute UTM 50N bounding box across all runs and lifts
-    all_e: list[float] = []
-    all_n: list[float] = []
+    # Compute geographic center first to determine UTM zone
     all_lon: list[float] = []
     all_lat: list[float] = []
     for f in raw_runs + raw_lifts:
-        for c in f["geometry"]["coordinates"]:
-            e, n = latlon_to_utm50n(c[1], c[0])
-            all_e.append(e)
-            all_n.append(n)
-            all_lon.append(c[0])
-            all_lat.append(c[1])
+        for line in extract_linestrings(f["geometry"]):
+            for c in line:
+                all_lon.append(float(c[0]))
+                all_lat.append(float(c[1]))
+
+    center_lat = 0.5 * (min(all_lat) + max(all_lat))
+    center_lon = 0.5 * (min(all_lon) + max(all_lon))
+    utm_zone = int(overrides.get("utmZone") or (int(math.floor((center_lon + 180.0) / 6.0)) + 1))
+
+    # Compute local UTM bounding box across all runs and lifts
+    all_e: list[float] = []
+    all_n: list[float] = []
+    for lat, lon in zip(all_lat, all_lon):
+        e, n = latlon_to_utm(lat, lon, utm_zone)
+        all_e.append(e)
+        all_n.append(n)
 
     e_min, e_max = min(all_e), max(all_e)
     n_min, n_max = min(all_n), max(all_n)
     origin_e = 0.5 * (e_min + e_max)
     origin_n = 0.5 * (n_min + n_max)
-    center_lat = 0.5 * (min(all_lat) + max(all_lat))
-    center_lon = 0.5 * (min(all_lon) + max(all_lon))
 
     pad = float(overrides.get("paddingM", 900.0))
     span_w = (e_max - e_min) + 2.0 * pad
@@ -916,10 +968,10 @@ def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
     half_d = half_ext
     vex = float(overrides.get("verticalExaggeration", 1.22))
 
-    print(f"[build:{slug}] Sampling real AWS Terrarium DEM ({half_w*2:.0f}m x {half_d*2:.0f}m)...", flush=True)
-    elev_grid = sample_dem_grid(origin_e, origin_n, half_w, half_d, size=GRID_SIZE, blur_sigma=0.85)
+    print(f"[build:{slug}] UTM {utm_zone}N · Sampling AWS Terrarium DEM ({half_w*2:.0f}m x {half_d*2:.0f}m)...", flush=True)
+    elev_grid = sample_dem_grid(origin_e, origin_n, half_w, half_d, size=GRID_SIZE, blur_sigma=0.85, utm_zone=utm_zone)
     base_elev = float(np.percentile(elev_grid, 1))
-    field = TerrainField(origin_e, origin_n, half_w, half_d, elev_grid, base_elev, vex)
+    field = TerrainField(origin_e, origin_n, half_w, half_d, elev_grid, base_elev, vex, utm_zone=utm_zone)
 
     out_dir = OUT_ROOT / slug
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -929,7 +981,7 @@ def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
     albedo_path = out_dir / "albedo.webp"
     slope_path = out_dir / "slope.webp"
     export_terrain_glb(field, glb_path)
-    bake_terrain_textures(origin_e, origin_n, half_w, half_d, albedo_path, slope_path)
+    bake_terrain_textures(origin_e, origin_n, half_w, half_d, albedo_path, slope_path, utm_zone=utm_zone)
 
     # Process & aggregate runs (merges split OSM segments sharing the same canonical run name)
     run_ov_map = overrides.get("runOverrides") or {}
@@ -959,27 +1011,30 @@ def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
             diff = "intermediate"
         is_lit = bool(ov.get("isLit") if "isLit" in ov else (props.get("lit") is True))
 
-        seg_data = process_run_segment(feat["geometry"]["coordinates"], field)
-        if seg_data["length3dM"] < 25.0:
-            continue
+        for line_coords in extract_linestrings(feat["geometry"]):
+            seg_data = process_run_segment(line_coords, field)
+            if seg_data["length3dM"] < 25.0:
+                continue
 
-        if not name_zh and not code:
-            unnamed_run_idx += 1
-            group_key = f"__unnamed_{unnamed_run_idx}"
-            name_zh = f"连接雪道 {unnamed_run_idx}"
-            name_en = f"Connector Trail {unnamed_run_idx}"
-        else:
-            # Canonical merge key (strips parenthetical suffixes like Upper/上段 only if exact match)
-            group_key = f"{code}|{name_zh}".lower()
+            if not name_zh and not code:
+                unnamed_run_idx += 1
+                group_key = f"__unnamed_{unnamed_run_idx}"
+                cur_zh = f"连接雪道 {unnamed_run_idx}"
+                cur_en = f"Connector Trail {unnamed_run_idx}"
+            else:
+                # Canonical merge key (strips parenthetical suffixes like Upper/上段 only if exact match)
+                group_key = f"{code}|{name_zh}".lower()
+                cur_zh = name_zh
+                cur_en = name_en
 
-        grouped_runs.setdefault(group_key, []).append({
-            "code": code,
-            "nameZh": name_zh,
-            "nameEn": name_en,
-            "difficulty": diff,
-            "isLit": is_lit,
-            "seg": seg_data,
-        })
+            grouped_runs.setdefault(group_key, []).append({
+                "code": code,
+                "nameZh": cur_zh,
+                "nameEn": cur_en,
+                "difficulty": diff,
+                "isLit": is_lit,
+                "seg": seg_data,
+            })
 
     runs_out: list[dict[str, Any]] = []
     for r_idx, (_, items) in enumerate(
@@ -1062,7 +1117,9 @@ def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
         ),
     )
     for l_idx, l_feat in enumerate(sorted_raw_lifts):
-        lifts_out.append(build_lift_3d(l_feat, l_idx, slug, field, overrides, unnamed_counters))
+        built_lift = build_lift_3d(l_feat, l_idx, slug, field, overrides, unnamed_counters)
+        if built_lift is not None:
+            lifts_out.append(built_lift)
 
     # Build lift <-> run reachability topology
     for lift in lifts_out:
@@ -1134,7 +1191,7 @@ def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
             "radiusM": radius_m,
         },
         "projection": {
-            "utmZone": 50,
+            "utmZone": utm_zone,
             "originE": round(origin_e, 2),
             "originN": round(origin_n, 2),
             "baseElevM": round(base_elev, 2),
@@ -1207,6 +1264,20 @@ def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+ALL_RESORT_SLUGS = (
+    "wanlong",
+    "genting",
+    "thaiwoo",
+    "fulong",
+    "beidahu",
+    "songhuahu",
+    "jikepulin",
+    "koktokay",
+    "jiangjunshan",
+    "silkroad",
+)
+
+
 def main() -> None:
     raw_path = CACHE_DIR / "openskidata_resorts.json"
     if not raw_path.exists():
@@ -1218,9 +1289,28 @@ def main() -> None:
     raw_bundle = json.loads(raw_path.read_text(encoding="utf-8"))
     OUT_ROOT.mkdir(parents=True, exist_ok=True)
 
-    resorts_manifest = []
-    for slug in ("wanlong", "genting", "thaiwoo", "fulong"):
-        resorts_manifest.append(build_resort(slug, raw_bundle))
+    requested = sys.argv[1:]
+    if requested:
+        target_slugs = requested
+    else:
+        available = {f["_resortSlug"] for f in raw_bundle.get("runs", []) + raw_bundle.get("lifts", [])}
+        target_slugs = [s for s in ALL_RESORT_SLUGS if s in available and (OVERRIDES_DIR / f"{s}.yaml").exists()]
+
+    manifest_path = OUT_ROOT / "manifest.json"
+    existing_by_id: dict[str, dict[str, Any]] = {}
+    if requested and manifest_path.exists():
+        prev = json.loads(manifest_path.read_text(encoding="utf-8"))
+        for entry in prev.get("resorts", []):
+            existing_by_id[entry["id"]] = entry
+
+    built_by_id: dict[str, dict[str, Any]] = dict(existing_by_id)
+    for slug in target_slugs:
+        built_by_id[slug] = build_resort(slug, raw_bundle)
+
+    ordered_ids = [s for s in ALL_RESORT_SLUGS if s in built_by_id] + [
+        s for s in built_by_id if s not in ALL_RESORT_SLUGS
+    ]
+    resorts_manifest = [built_by_id[s] for s in ordered_ids]
 
     manifest = {
         "schemaVersion": "1.0.0",
@@ -1228,7 +1318,6 @@ def main() -> None:
         "attribution": "Data from OpenSkiData / OpenSkiMap.org, © OpenStreetMap contributors (ODbL), Skimap.org, Who's On First, © Mapterhorn; Elevation via AWS Terrain Tiles.",
         "resorts": resorts_manifest,
     }
-    manifest_path = OUT_ROOT / "manifest.json"
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"\n[build] Wrote {manifest_path} ({len(resorts_manifest)} resorts ready).")
 
