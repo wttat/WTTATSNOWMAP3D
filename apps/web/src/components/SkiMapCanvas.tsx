@@ -157,32 +157,68 @@ export function SkiMapCanvas() {
         type="button"
         className="lg-compass lg-surface"
         onClick={() => managerRef.current?.alignNorth()}
-        aria-label="指北针，点击正北对齐"
-        title="指北针 · 点击恢复上北下南"
+        aria-label="指南针，点击正北对齐"
+        title="指南针 · 点击恢复上北下南"
       >
         <div ref={compassDialRef} className="lg-compass-dial">
-          <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
-            {/* Subtle cardinal ticks */}
-            <line x1="18" y1="2.5" x2="18" y2="5" stroke="currentColor" strokeOpacity="0.35" strokeWidth="1.2" />
-            <line x1="33.5" y1="18" x2="31" y2="18" stroke="currentColor" strokeOpacity="0.28" strokeWidth="1.1" />
-            <line x1="18" y1="33.5" x2="18" y2="31" stroke="currentColor" strokeOpacity="0.28" strokeWidth="1.1" />
-            <line x1="2.5" y1="18" x2="5" y2="18" stroke="currentColor" strokeOpacity="0.28" strokeWidth="1.1" />
-            {/* North label */}
+          <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true">
+            {/* Subtle intercardinal ticks */}
+            <line x1="34.2" y1="9.8" x2="32.4" y2="11.6" stroke="currentColor" strokeOpacity="0.24" strokeWidth="1" />
+            <line x1="34.2" y1="34.2" x2="32.4" y2="32.4" stroke="currentColor" strokeOpacity="0.24" strokeWidth="1" />
+            <line x1="9.8" y1="34.2" x2="11.6" y2="32.4" stroke="currentColor" strokeOpacity="0.24" strokeWidth="1" />
+            <line x1="9.8" y1="9.8" x2="11.6" y2="11.6" stroke="currentColor" strokeOpacity="0.24" strokeWidth="1" />
+            {/* Four Chinese cardinal labels */}
             <text
-              x="18"
-              y="11.2"
+              x="22"
+              y="10.2"
               textAnchor="middle"
               fill="#ef4444"
-              fontSize="7.5"
+              fontSize="8.2"
               fontWeight="800"
-              fontFamily="-apple-system, BlinkMacSystemFont, sans-serif"
+              fontFamily="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif"
             >
-              N
+              北
             </text>
-            {/* Red North needle & silver South tail */}
-            <polygon points="18,12.5 21.4,19.2 18,17.8 14.6,19.2" fill="#ef4444" />
-            <polygon points="18,28.5 20.8,19.2 18,20.4 15.2,19.2" fill="currentColor" fillOpacity="0.38" />
-            <circle cx="18" cy="19.2" r="1.6" fill="#ffffff" stroke="currentColor" strokeOpacity="0.35" strokeWidth="0.8" />
+            <text
+              x="36"
+              y="24.8"
+              textAnchor="middle"
+              fill="currentColor"
+              fillOpacity="0.78"
+              fontSize="7.6"
+              fontWeight="700"
+              fontFamily="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif"
+            >
+              东
+            </text>
+            <text
+              x="22"
+              y="39.6"
+              textAnchor="middle"
+              fill="currentColor"
+              fillOpacity="0.78"
+              fontSize="7.6"
+              fontWeight="700"
+              fontFamily="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif"
+            >
+              南
+            </text>
+            <text
+              x="8"
+              y="24.8"
+              textAnchor="middle"
+              fill="currentColor"
+              fillOpacity="0.78"
+              fontSize="7.6"
+              fontWeight="700"
+              fontFamily="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif"
+            >
+              西
+            </text>
+            {/* Red North needle & muted South tail */}
+            <polygon points="22,13.2 24.8,22 22,20.5 19.2,22" fill="#ef4444" />
+            <polygon points="22,30.8 24.5,22 22,23.5 19.5,22" fill="currentColor" fillOpacity="0.38" />
+            <circle cx="22" cy="22" r="1.6" fill="#ffffff" stroke="currentColor" strokeOpacity="0.35" strokeWidth="0.8" />
           </svg>
         </div>
       </button>

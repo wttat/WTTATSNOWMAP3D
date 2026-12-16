@@ -678,8 +678,8 @@ body,
   top: calc(env(safe-area-inset-top, 0px) + 108px);
   left: 10px;
   z-index: 22;
-  width: 44px;
-  height: 44px;
+  width: 50px;
+  height: 50px;
   padding: 0;
   border-radius: 50%;
   color: var(--text-primary);
@@ -695,8 +695,8 @@ body,
 }
 
 .lg-compass-dial {
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -705,15 +705,15 @@ body,
 
 .gps-toast {
   position: absolute;
-  top: calc(env(safe-area-inset-top, 0px) + 110px);
-  left: 62px;
+  top: calc(env(safe-area-inset-top, 0px) + 112px);
+  left: 68px;
   z-index: 25;
   padding: 7px 13px;
   border-radius: var(--radius-pill);
   color: #f8fafc;
   font-size: 12px;
   font-weight: 600;
-  max-width: calc(100% - 126px);
+  max-width: calc(100% - 134px);
 }
 
 .gps-toast.is-error {
