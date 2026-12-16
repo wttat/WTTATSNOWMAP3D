@@ -5,6 +5,7 @@ import {
   getResortAssetUrls,
   isResortCachedOffline,
 } from '../bridge/assetLoader';
+import { registerProfileFlythroughController } from '../engine/profileFlythroughBridge';
 import { SceneManager } from '../engine/SceneManager';
 import { useSkiMapStore } from '../store/useSkiMapStore';
 
@@ -20,12 +21,16 @@ export function SkiMapCanvas() {
   const trailColorMode = useSkiMapStore((s) => s.trailColorMode);
   const terrainLayerMode = useSkiMapStore((s) => s.terrainLayerMode);
   const nightMode = useSkiMapStore((s) => s.nightMode);
+  const sunMode = useSkiMapStore((s) => s.sunMode);
+  const sunPanelOpen = useSkiMapStore((s) => s.sunPanelOpen);
+  const sunDateIso = useSkiMapStore((s) => s.sunDateIso);
+  const sunHour = useSkiMapStore((s) => s.sunHour);
+  const resortWeather = useSkiMapStore((s) => s.resortWeather);
   const animateLifts = useSkiMapStore((s) => s.animateLifts);
   const showLabels = useSkiMapStore((s) => s.showLabels);
   const difficultyFilter = useSkiMapStore((s) => s.difficultyFilter);
   const selectedRunId = useSkiMapStore((s) => s.selectedRunId);
   const selectedLiftId = useSkiMapStore((s) => s.selectedLiftId);
-  const profileCursorIndex = useSkiMapStore((s) => s.profileCursorIndex);
   const activeCameraPreset = useSkiMapStore((s) => s.activeCameraPreset);
   const cameraPresetNonce = useSkiMapStore((s) => s.cameraPresetNonce);
   const gps = useSkiMapStore((s) => s.gps);
@@ -51,8 +56,15 @@ export function SkiMapCanvas() {
     });
     mgr.setCompassDialElement(compassDialRef.current);
     managerRef.current = mgr;
+    registerProfileFlythroughController({
+      scrubDistance: (profile, distM) => mgr.scrubProfileDistance(profile, distM),
+      startFlythrough: (profile, startDistM, onTick, onStop) =>
+        mgr.startRunFlythrough(profile, startDistM, onTick, onStop),
+      stopFlythrough: () => mgr.stopRunFlythrough(),
+    });
 
     return () => {
+      registerProfileFlythroughController(null);
       mgr.setCompassDialElement(null);
       mgr.dispose();
       managerRef.current = null;
@@ -143,6 +155,23 @@ export function SkiMapCanvas() {
   }, [terrainLayerMode, nightMode]);
 
   useEffect(() => {
+    const matchedDay =
+      resortWeather?.summit.daily.find((d) => d.date === sunDateIso) ??
+      resortWeather?.summit.daily[0];
+    const roundedH = Math.max(0, Math.min(23, Math.round(sunHour)));
+    const cloudCoverPct =
+      matchedDay?.hours.find((h) => h.hourNum === roundedH)?.cloudCoverPct ?? null;
+
+    managerRef.current?.setSolarSimulation({
+      enabled: sunMode && !nightMode,
+      showArc: sunPanelOpen,
+      dateIso: sunDateIso,
+      hour: sunHour,
+      cloudCoverPct,
+    });
+  }, [sunMode, sunPanelOpen, sunDateIso, sunHour, nightMode, resortWeather, resortData]);
+
+  useEffect(() => {
     managerRef.current?.setAnimateLifts(animateLifts);
   }, [animateLifts]);
 
@@ -163,20 +192,12 @@ export function SkiMapCanvas() {
     managerRef.current?.flyToPreset(activeCameraPreset);
   }, [activeCameraPreset, cameraPresetNonce]);
 
-  // Sync 3D profile scrubber cursor
+  // Clear 3D profile cursor & stop any active flythrough when run selection changes
   useEffect(() => {
-    if (!resortData || !selectedRunId || profileCursorIndex === null) {
-      managerRef.current?.setProfileCursor(null);
-      return;
-    }
-    const run = resortData.runs.find((r) => r.id === selectedRunId);
-    const pt = run?.profile[profileCursorIndex];
-    if (pt) {
-      managerRef.current?.setProfileCursor([pt[3], pt[4], pt[5]]);
-    } else {
+    if (!resortData || !selectedRunId) {
       managerRef.current?.setProfileCursor(null);
     }
-  }, [resortData, selectedRunId, profileCursorIndex]);
+  }, [resortData, selectedRunId]);
 
   // Sync GPS beacon & compass cone on 3D mountain (only fly camera on initial lock or manual recenter)
   useEffect(() => {

@@ -177,34 +177,43 @@ export class TrailLayer {
 
   private cursorGroup = new THREE.Group();
   private cursorRing: THREE.Mesh;
+  private flythroughActive = false;
 
   constructor() {
     this.group.name = 'TrailLayer';
     this.group.add(this.pulseGroup);
 
-    // Build 3D profile scrubber beacon (vertical laser pole + floating sphere + ring)
-    const poleGeo = new THREE.CylinderGeometry(2.2, 1.0, 56, 12);
-    const poleMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.9 });
-    const pole = new THREE.Mesh(poleGeo, poleMat);
-    pole.position.y = 28;
-
-    const headGeo = new THREE.SphereGeometry(7.5, 16, 16);
-    const headMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    // Build compact on-snow 3D scrubber beacon (low-profile glowing sphere + pulsing ring so close-up downhill POV stays unobstructed)
+    const headGeo = new THREE.SphereGeometry(4.5, 16, 16);
+    const headMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
     const head = new THREE.Mesh(headGeo, headMat);
-    head.position.y = 58;
+    head.position.y = 6.5;
 
-    const ringGeo = new THREE.RingGeometry(9, 15, 24);
+    const rimGeo = new THREE.RingGeometry(4.8, 7.2, 24);
+    rimGeo.rotateX(-Math.PI / 2);
+    const rimMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.92,
+      toneMapped: false,
+    });
+    const rim = new THREE.Mesh(rimGeo, rimMat);
+    rim.position.y = 5.4;
+
+    const ringGeo = new THREE.RingGeometry(7.6, 12.2, 28);
     ringGeo.rotateX(-Math.PI / 2);
     const ringMat = new THREE.MeshBasicMaterial({
       color: 0x38bdf8,
       side: THREE.DoubleSide,
       transparent: true,
       opacity: 0.85,
+      toneMapped: false,
     });
     this.cursorRing = new THREE.Mesh(ringGeo, ringMat);
-    this.cursorRing.position.y = 5;
+    this.cursorRing.position.y = 5.2;
 
-    this.cursorGroup.add(pole, head, this.cursorRing);
+    this.cursorGroup.add(head, rim, this.cursorRing);
     this.cursorGroup.visible = false;
     this.group.add(this.cursorGroup);
   }
@@ -431,12 +440,20 @@ export class TrailLayer {
     }
   }
 
+  public setFlythroughActive(active: boolean): void {
+    this.flythroughActive = active;
+    this.pulseGroup.visible = !active;
+    if (active) {
+      this.cursorGroup.visible = false;
+    }
+  }
+
   public setProfileCursor(pos: [number, number, number] | null): void {
     if (!pos) {
       this.cursorGroup.visible = false;
       return;
     }
-    this.cursorGroup.visible = true;
+    this.cursorGroup.visible = !this.flythroughActive;
     this.cursorGroup.position.set(pos[0], pos[1], pos[2]);
   }
 
@@ -446,7 +463,7 @@ export class TrailLayer {
       this.cursorRing.scale.set(s, s, s);
     }
 
-    if (this.pulseMeshes.length === 0 || this.activeRunPoints.length < 2) return;
+    if (this.flythroughActive || this.pulseMeshes.length === 0 || this.activeRunPoints.length < 2) return;
     this.pulsePhase = (this.pulsePhase + dtSec * 0.16) % 1;
     const pts = this.activeRunPoints;
     const maxIdx = pts.length - 1;

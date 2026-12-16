@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
+import {
+  computeDownhillPovPose,
+  computeDownhillPovPoseAtDistance,
+  sampleProfileAtDistance,
+} from './cameraMath';
 import { getLiftMeta, matchesDifficultyFilter, slopeDegToHex, slopeDegToRgb255 } from './colors';
 import { LiftLayer } from './LiftLayer';
 import { pickFeatureAtScreenPoint } from './PickingService';
@@ -272,3 +277,61 @@ describe('3D compass heading projection', () => {
     expect(Math.abs(computeCompassRotationDeg(cam))).toBeCloseTo(180, 1);
   });
 });
+
+describe('downhill POV camera math for profile scrubbing', () => {
+  it('places camera uphill behind cursor and looks downhill without clipping terrain at start, middle, and end', () => {
+    // Run descending straight North (-Z) from y=600 down to y=300
+    const profile: [number, number, number, number, number, number][] = [
+      [0, 2100, 15, 0, 600, 0],
+      [150, 2060, 15, 0, 560, -150],
+      [300, 2020, 18, 0, 520, -300],
+      [450, 1980, 16, 0, 480, -450],
+      [600, 1940, 12, 0, 440, -600],
+    ];
+    const sampler = (_x: number, z: number, fallback: number) =>
+      Number.isFinite(z) ? 600 + (z / 600) * 160 : fallback;
+
+    for (const idx of [0, 2, profile.length - 1]) {
+      const pose = computeDownhillPovPose(profile, idx, sampler);
+      expect(pose).not.toBeNull();
+      const [cx, cy, cz] = pose!.position;
+      const [tx, ty, tz] = pose!.target;
+      const ptZ = profile[idx][5];
+
+      // Camera sits uphill (+Z) behind cursor; target sits downhill (-Z) ahead of cursor
+      expect(cz).toBeGreaterThan(ptZ);
+      expect(tz).toBeLessThan(ptZ);
+      // Camera looks downward toward target and clears terrain surface safely
+      expect(cy).toBeGreaterThan(ty);
+      expect(cy).toBeGreaterThanOrEqual(sampler(cx, cz, 0) + 35);
+      // Distance satisfies OrbitControls minDistance (260m)
+      expect(Math.hypot(tx - cx, ty - cy, tz - cz)).toBeGreaterThan(260);
+    }
+
+    // Continuous mid-segment interpolation avoids discrete vertex stepping at 60fps
+    const mid = sampleProfileAtDistance(profile, 75);
+    expect(mid).not.toBeNull();
+    expect(mid!.elevM).toBeCloseTo(2080, 1);
+    expect(mid!.z).toBeCloseTo(-75, 1);
+
+    const pA = computeDownhillPovPoseAtDistance(profile, 70, sampler)!;
+    const pB = computeDownhillPovPoseAtDistance(profile, 75, sampler)!;
+    // Continuous 5m advance produces a smooth ~5m camera delta, not a 0m or 150m jump
+    expect(Math.abs(pB.position[2] - pA.position[2])).toBeCloseTo(5, 1);
+
+    // Multi-branch splice seam (dd=0 with 2000m spatial jump) must NOT twist lookahead across branches
+    const splicedProfile: [number, number, number, number, number, number][] = [
+      [0, 2100, 14, 0, 600, 0],
+      [200, 2040, 14, 0, 540, -200],
+      [400, 1980, 14, 0, 480, -400],
+      // Separate branch spliced at same dist=400m, 2000m to the East (+X)
+      [400, 2200, 16, 2000, 700, 0],
+      [600, 2140, 16, 2000, 640, -200],
+    ];
+    const beforeSeam = computeDownhillPovPoseAtDistance(splicedProfile, 360, () => 480)!;
+    // Lookahead must still point straight North (-Z), NOT east (+X) toward the 2000m branch
+    expect(Math.abs(beforeSeam.target[0] - beforeSeam.position[0])).toBeLessThan(1);
+    expect(beforeSeam.target[2]).toBeLessThan(beforeSeam.position[2]);
+  });
+});
+

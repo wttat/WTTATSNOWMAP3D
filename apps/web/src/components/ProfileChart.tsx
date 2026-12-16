@@ -1,5 +1,12 @@
-import { useCallback, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Pause, Play } from 'lucide-react';
+import { sampleProfileAtDistance } from '../engine/cameraMath';
 import { slopeDegToHex } from '../engine/colors';
+import {
+  scrubProfileDistance,
+  startProfileFlythrough,
+  stopProfileFlythrough,
+} from '../engine/profileFlythroughBridge';
 import type { ProfilePoint } from '../types/resort';
 
 interface ProfileChartProps {
@@ -8,8 +15,16 @@ interface ProfileChartProps {
   onChangeIndex: (index: number | null) => void;
 }
 
-export function ProfileChart({ profile, activeIndex, onChangeIndex }: ProfileChartProps) {
+export function ProfileChart({ profile }: ProfileChartProps) {
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const needleGroupRef = useRef<SVGGElement | null>(null);
+  const needleLineRef = useRef<SVGLineElement | null>(null);
+  const needleCircleRef = useRef<SVGCircleElement | null>(null);
+  const readoutRef = useRef<HTMLSpanElement | null>(null);
+  const hintRef = useRef<HTMLSpanElement | null>(null);
+
+  const [playing, setPlaying] = useState(false);
+  const activeDistRef = useRef<number | null>(null);
 
   const chart = useMemo(() => {
     if (profile.length < 2) return null;
@@ -39,14 +54,84 @@ export function ProfileChart({ profile, activeIndex, onChangeIndex }: ProfileCha
       .join(' ');
     const areaPath = `${linePath} L${coords[coords.length - 1].x.toFixed(1)},${(padT + innerH).toFixed(1)} L${coords[0].x.toFixed(1)},${(padT + innerH).toFixed(1)} Z`;
 
-    // Slope-colored gradient stops along distance axis
     const stops = coords.map((c) => ({
       offset: `${((c.dist / maxDist) * 100).toFixed(1)}%`,
       color: slopeDegToHex(c.slope),
     }));
 
-    return { width, height, padL, padR, padT, padB, innerW, innerH, maxDist, minE, maxE, coords, linePath, areaPath, stops };
+    return {
+      width,
+      height,
+      padL,
+      padR,
+      padT,
+      padB,
+      innerW,
+      innerH,
+      maxDist,
+      minE,
+      maxE,
+      eSpan,
+      coords,
+      linePath,
+      areaPath,
+      stops,
+    };
   }, [profile]);
+
+  // Direct-DOM needle + readout sync (runs cleanly at 60fps with zero React re-renders)
+  const syncNeedleDom = useCallback(
+    (distM: number | null) => {
+      activeDistRef.current = distM;
+      const g = needleGroupRef.current;
+      const line = needleLineRef.current;
+      const circle = needleCircleRef.current;
+      const readout = readoutRef.current;
+      const hint = hintRef.current;
+
+      if (!chart || distM === null) {
+        if (g) g.style.display = 'none';
+        if (readout) readout.style.display = 'none';
+        if (hint) hint.style.display = '';
+        return;
+      }
+
+      const sample = sampleProfileAtDistance(profile, distM);
+      if (!sample) return;
+
+      const x = chart.padL + (sample.distM / chart.maxDist) * chart.innerW;
+      const y = chart.padT + (1 - (sample.elevM - chart.minE) / chart.eSpan) * chart.innerH;
+      const color = slopeDegToHex(sample.slopeDeg);
+      const pct = Math.round(Math.tan((sample.slopeDeg * Math.PI) / 180) * 100);
+
+      if (g) g.style.display = '';
+      if (line) {
+        line.setAttribute('x1', x.toFixed(1));
+        line.setAttribute('x2', x.toFixed(1));
+      }
+      if (circle) {
+        circle.setAttribute('cx', x.toFixed(1));
+        circle.setAttribute('cy', y.toFixed(1));
+        circle.setAttribute('stroke', color);
+      }
+      if (hint) hint.style.display = 'none';
+      if (readout) {
+        readout.style.display = '';
+        readout.innerHTML = `${Math.round(sample.distM)}m · ${Math.round(sample.elevM)}m · <strong style="color:${color}">${sample.slopeDeg.toFixed(1)}° (${pct}%)</strong>`;
+      }
+    },
+    [chart, profile]
+  );
+
+  // Stop flythrough & reset cursor cleanly when switching runs or unmounting
+  useEffect(() => {
+    setPlaying(false);
+    syncNeedleDom(null);
+    stopProfileFlythrough();
+    return () => {
+      stopProfileFlythrough();
+    };
+  }, [profile, syncNeedleDom]);
 
   const updateFromClientX = useCallback(
     (clientX: number) => {
@@ -56,40 +141,53 @@ export function ProfileChart({ profile, activeIndex, onChangeIndex }: ProfileCha
       const ratio = Math.max(0, Math.min(1, (relX - chart.padL) / chart.innerW));
       const targetDist = ratio * chart.maxDist;
 
-      let bestIdx = 0;
-      let bestDiff = Infinity;
-      for (let i = 0; i < profile.length; i++) {
-        const diff = Math.abs(profile[i][0] - targetDist);
-        if (diff < bestDiff) {
-          bestDiff = diff;
-          bestIdx = i;
-        }
-      }
-      onChangeIndex(bestIdx);
+      syncNeedleDom(targetDist);
+      scrubProfileDistance(profile, targetDist);
     },
-    [chart, profile, onChangeIndex]
+    [chart, profile, syncNeedleDom]
   );
 
-  if (!chart) return null;
+  const handleTogglePlay = useCallback(() => {
+    if (!chart) return;
+    if (playing) {
+      stopProfileFlythrough();
+      setPlaying(false);
+      return;
+    }
+    const startDist =
+      activeDistRef.current === null || activeDistRef.current >= chart.maxDist - 5
+        ? 0
+        : activeDistRef.current;
+    setPlaying(true);
+    startProfileFlythrough(
+      profile,
+      startDist,
+      (distM) => syncNeedleDom(distM),
+      () => setPlaying(false)
+    );
+  }, [chart, playing, profile, syncNeedleDom]);
 
-  const activeCoord =
-    activeIndex !== null && chart.coords[activeIndex] ? chart.coords[activeIndex] : null;
-  const activePct = activeCoord ? Math.round(Math.tan((activeCoord.slope * Math.PI) / 180) * 100) : 0;
+  if (!chart) return null;
 
   return (
     <div className="profile-section">
       <div className="profile-header">
-        <span className="profile-title">海拔与坡度剖面（拖动联动 3D 位置）</span>
-        {activeCoord ? (
-          <span className="profile-readout">
-            {Math.round(activeCoord.dist)}m · {Math.round(activeCoord.elev)}m ·{' '}
-            <strong style={{ color: slopeDegToHex(activeCoord.slope) }}>
-              {activeCoord.slope.toFixed(1)}° ({activePct}%)
-            </strong>
-          </span>
-        ) : (
-          <span className="profile-hint">左右滑动查看各段坡度</span>
-        )}
+        <div className="profile-title-group">
+          <button
+            type="button"
+            className={`profile-play-btn ${playing ? 'is-playing' : ''}`}
+            onClick={handleTogglePlay}
+            aria-label={playing ? '暂停顺坡漫游' : '自动播放顺坡视角'}
+            title={playing ? '暂停' : '自动播放顺坡 3D 滑行视角'}
+          >
+            {playing ? <Pause size={11} /> : <Play size={11} />}
+          </button>
+          <span className="profile-title">海拔与坡度剖面</span>
+        </div>
+        <span ref={readoutRef} className="profile-readout" style={{ display: 'none' }} />
+        <span ref={hintRef} className="profile-hint">
+          拖动或播放顺坡 3D 视角
+        </span>
       </div>
 
       <svg
@@ -97,6 +195,10 @@ export function ProfileChart({ profile, activeIndex, onChangeIndex }: ProfileCha
         className="profile-svg"
         viewBox={`0 0 ${chart.width} ${chart.height}`}
         onPointerDown={(e) => {
+          if (playing) {
+            stopProfileFlythrough();
+            setPlaying(false);
+          }
           e.currentTarget.setPointerCapture(e.pointerId);
           updateFromClientX(e.clientX);
         }}
@@ -104,9 +206,6 @@ export function ProfileChart({ profile, activeIndex, onChangeIndex }: ProfileCha
           if (e.buttons > 0 || e.pointerType === 'touch') {
             updateFromClientX(e.clientX);
           }
-        }}
-        onPointerLeave={() => {
-          // Keep last tapped point on touch; clear only on mouse leave without drag
         }}
       >
         <defs>
@@ -165,28 +264,28 @@ export function ProfileChart({ profile, activeIndex, onChangeIndex }: ProfileCha
         <path d={chart.areaPath} fill="url(#slopeAreaGrad)" />
         <path d={chart.linePath} fill="none" stroke="url(#slopeLineGrad)" strokeWidth="3" strokeLinecap="round" />
 
-        {/* Interactive scrubber needle */}
-        {activeCoord && (
-          <g>
-            <line
-              x1={activeCoord.x}
-              y1={chart.padT - 2}
-              x2={activeCoord.x}
-              y2={chart.padT + chart.innerH}
-              stroke="#38bdf8"
-              strokeWidth="1.5"
-              strokeDasharray="3 2"
-            />
-            <circle
-              cx={activeCoord.x}
-              cy={activeCoord.y}
-              r="5"
-              fill="#ffffff"
-              stroke={slopeDegToHex(activeCoord.slope)}
-              strokeWidth="2.5"
-            />
-          </g>
-        )}
+        {/* Interactive 60fps direct-DOM scrubber needle */}
+        <g ref={needleGroupRef} style={{ display: 'none' }}>
+          <line
+            ref={needleLineRef}
+            x1={chart.padL}
+            y1={chart.padT - 2}
+            x2={chart.padL}
+            y2={chart.padT + chart.innerH}
+            stroke="#38bdf8"
+            strokeWidth="1.5"
+            strokeDasharray="3 2"
+          />
+          <circle
+            ref={needleCircleRef}
+            cx={chart.padL}
+            cy={chart.padT}
+            r="5"
+            fill="#ffffff"
+            stroke="#38bdf8"
+            strokeWidth="2.5"
+          />
+        </g>
       </svg>
     </div>
   );

@@ -32,6 +32,7 @@ export function FloatingControls() {
   const trailColorMode = useSkiMapStore((s) => s.trailColorMode);
   const terrainLayerMode = useSkiMapStore((s) => s.terrainLayerMode);
   const nightMode = useSkiMapStore((s) => s.nightMode);
+  const sunMode = useSkiMapStore((s) => s.sunMode);
   const showLabels = useSkiMapStore((s) => s.showLabels);
   const activeCameraPreset = useSkiMapStore((s) => s.activeCameraPreset);
   const gps = useSkiMapStore((s) => s.gps);
@@ -39,6 +40,7 @@ export function FloatingControls() {
   const setTrailColorMode = useSkiMapStore((s) => s.setTrailColorMode);
   const setTerrainLayerMode = useSkiMapStore((s) => s.setTerrainLayerMode);
   const toggleNightMode = useSkiMapStore((s) => s.toggleNightMode);
+  const toggleSunPanel = useSkiMapStore((s) => s.toggleSunPanel);
   const toggleShowLabels = useSkiMapStore((s) => s.toggleShowLabels);
   const triggerCameraPreset = useSkiMapStore((s) => s.triggerCameraPreset);
   const setDirectoryOpen = useSkiMapStore((s) => s.setDirectoryOpen);
@@ -126,6 +128,16 @@ export function FloatingControls() {
           >
             <Compass size={17} />
             <span>{currentCamLabel}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`ctrl-btn ${sunMode ? 'is-sun' : ''}`}
+            onClick={toggleSunPanel}
+            title="3D 太阳光影与阴阳坡模拟"
+          >
+            <Sun size={17} />
+            <span>日照</span>
           </button>
 
           {resortData?.summary.nightSkiing && (

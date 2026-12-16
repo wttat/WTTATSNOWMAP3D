@@ -41,6 +41,8 @@ export function WeatherForecastDock() {
   const resortData = useSkiMapStore((s) => s.resortData);
   const selectedRunId = useSkiMapStore((s) => s.selectedRunId);
   const selectedLiftId = useSkiMapStore((s) => s.selectedLiftId);
+  const sunPanelOpen = useSkiMapStore((s) => s.sunPanelOpen);
+  const setResortWeather = useSkiMapStore((s) => s.setResortWeather);
 
   const [weather, setWeather] = useState<ResortWeatherData | null>(null);
   const [loading, setLoading] = useState(false);
@@ -63,6 +65,7 @@ export function WeatherForecastDock() {
       .then((data) => {
         if (!cancelled) {
           setWeather(data);
+          setResortWeather(data);
           setLoading(false);
         }
       })
@@ -76,7 +79,7 @@ export function WeatherForecastDock() {
     return () => {
       cancelled = true;
     };
-  }, [resortData]);
+  }, [resortData, setResortWeather]);
 
   useEffect(() => {
     if (selectedDayIdx === null || !hourlyScrollRef.current) return;
@@ -89,8 +92,8 @@ export function WeatherForecastDock() {
     }
   }, [selectedDayIdx, skiHoursOnly, level]);
 
-  // Hide dock automatically while a run or lift detail bottom sheet is open
-  if (!resortData || selectedRunId || selectedLiftId) return null;
+  // Hide dock automatically while a run/lift detail sheet or solar control bar is open
+  if (!resortData || selectedRunId || selectedLiftId || sunPanelOpen) return null;
 
   const active = weather ? weather[level] : null;
   const total7dSnow = active

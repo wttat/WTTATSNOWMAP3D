@@ -239,6 +239,12 @@ export class TerrainLayer {
     this.clearCurrent();
   }
 
+  public setShadowsEnabled(enabled: boolean): void {
+    if (!this.mesh) return;
+    this.mesh.castShadow = enabled;
+    this.mesh.receiveShadow = enabled;
+  }
+
   public getMesh(): THREE.Mesh | null {
     return this.mesh;
   }

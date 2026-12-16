@@ -17,6 +17,8 @@ export interface HourlyForecast {
   windGustBeaufort: number;
   windDirZh: string;
   isHighWind: boolean;
+  cloudCoverPct: number;
+  directRadiationWm2: number;
 }
 
 export interface DailyForecast {
@@ -123,6 +125,8 @@ interface OpenMeteoRaw {
     wind_speed_10m?: number[];
     wind_gusts_10m?: number[];
     wind_direction_10m?: number[];
+    cloud_cover?: number[];
+    direct_radiation?: number[];
   };
   daily?: {
     time?: string[];
@@ -167,6 +171,8 @@ export function parseElevationSnapshot(raw: OpenMeteoRaw, fallbackElevM: number)
       windGustBeaufort: gustBf,
       windDirZh: windDegToCompassZh(Number(h.wind_direction_10m?.[i] ?? 0)),
       isHighWind: gustBf >= 6,
+      cloudCoverPct: Math.round(Number(h.cloud_cover?.[i] ?? 25)),
+      directRadiationWm2: Math.round(Number(h.direct_radiation?.[i] ?? 0)),
     };
     const arr = hoursByDate.get(datePart);
     if (arr) arr.push(item);
@@ -226,7 +232,7 @@ function buildUrl(lat: number, lng: number, elevationM: number): string {
     longitude: lng.toFixed(4),
     elevation: String(Math.round(elevationM)),
     current: 'temperature_2m,apparent_temperature,wind_speed_10m,wind_gusts_10m,wind_direction_10m,weather_code',
-    hourly: 'weather_code,temperature_2m,apparent_temperature,snowfall,wind_speed_10m,wind_gusts_10m,wind_direction_10m',
+    hourly: 'weather_code,temperature_2m,apparent_temperature,snowfall,wind_speed_10m,wind_gusts_10m,wind_direction_10m,cloud_cover,direct_radiation',
     daily: 'weather_code,temperature_2m_max,temperature_2m_min,snowfall_sum,wind_gusts_10m_max,wind_direction_10m_dominant',
     forecast_days: '7',
     timezone: 'Asia/Shanghai',
@@ -235,7 +241,7 @@ function buildUrl(lat: number, lng: number, elevationM: number): string {
 }
 
 export async function fetchResortWeather(resort: ResortData, forceRefresh = false): Promise<ResortWeatherData> {
-  const storageKey = `wttatsnowmap3d_weather_v3_${resort.id}`;
+  const storageKey = `wttatsnowmap3d_weather_v4_${resort.id}`;
   const now = Date.now();
 
   if (!forceRefresh) {

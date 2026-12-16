@@ -4,13 +4,22 @@ import type {
   CameraPose,
   CameraPreset,
   DifficultyFilter,
+  ProfilePoint,
   ResortData,
   TerrainLayerMode,
   TrailColorMode,
 } from '../types/resort';
+import { setActiveTerrainSampler } from './activeTerrainSampler';
+import { computeDownhillPovPoseAtDistance, sampleProfileAtDistance } from './cameraMath';
 import { LabelOverlayManager } from './LabelOverlayManager';
 import { LiftLayer } from './LiftLayer';
 import { pickFeatureAtScreenPoint } from './PickingService';
+import {
+  computeDaySunSchedule,
+  computeSolarPosition,
+  type DaySunSchedule,
+} from './solar';
+import { SunLayer } from './SunLayer';
 import { TerrainLayer } from './TerrainLayer';
 import { TrailLayer } from './TrailLayer';
 
@@ -61,6 +70,7 @@ export class SceneManager {
   private terrainLayer = new TerrainLayer();
   private trailLayer = new TrailLayer();
   private liftLayer = new LiftLayer();
+  private sunLayer = new SunLayer();
   private labelOverlay: LabelOverlayManager;
   private compassDialEl: HTMLElement | null = null;
   private lastCompassDeg = Number.NaN;
@@ -76,10 +86,35 @@ export class SceneManager {
   private currentFilter: DifficultyFilter = 'all';
   private selectedRunId: string | null = null;
   private selectedLiftId: string | null = null;
-  private terrainMode: TerrainLayerMode = 'satellite';
+  private terrainMode: TerrainLayerMode = 'winter';
   private nightMode = false;
+  private sunSchedule: DaySunSchedule | null = null;
+  private sunScheduleDate = '';
+  private sunSimState: {
+    enabled: boolean;
+    showArc: boolean;
+    dateIso: string;
+    hour: number;
+    cloudCoverPct: number | null;
+  } = {
+    enabled: false,
+    showArc: false,
+    dateIso: '2026-12-16',
+    hour: 11.5,
+    cloudCoverPct: null,
+  };
 
   private tween: CameraTween | null = null;
+  private profileFollow: { pos: THREE.Vector3; target: THREE.Vector3 } | null = null;
+  private runFlythrough: {
+    profile: ProfilePoint[];
+    distM: number;
+    maxDistM: number;
+    speedMps: number;
+    lastSegmentIndex: number;
+    onTick: (distM: number) => void;
+    onStop: () => void;
+  } | null = null;
   private rafId: number | null = null;
   private lastTime = 0;
   private isDragging = false;
@@ -116,6 +151,10 @@ export class SceneManager {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.06;
+    // On-demand shadow map: updates ONLY when solar time slider changes (0ms overhead during orbit!)
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
 
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.width = '100%';
@@ -138,8 +177,8 @@ export class SceneManager {
     this.controls.panSpeed = 0.85;
     this.controls.screenSpacePanning = false;
     this.controls.minPolarAngle = 0.14;
-    this.controls.maxPolarAngle = Math.PI / 2 - 0.1;
-    this.controls.minDistance = 380;
+    this.controls.maxPolarAngle = Math.PI / 2 - 0.08;
+    this.controls.minDistance = 260;
     this.controls.maxDistance = 8800;
     this.controls.addEventListener('start', this.handleControlStart);
     this.controls.addEventListener('end', this.handleControlEnd);
@@ -148,11 +187,22 @@ export class SceneManager {
     this.hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x94a3b8, 1.15);
     this.sunLight = new THREE.DirectionalLight(0xfffbeb, 1.35);
     this.sunLight.position.set(2200, 3600, 1900);
+    const shadowRes = isMobileViewport ? 1024 : 2048;
+    this.sunLight.shadow.mapSize.set(shadowRes, shadowRes);
+    this.sunLight.shadow.bias = -0.0012;
+    this.sunLight.shadow.normalBias = 9;
+    this.sunLight.shadow.camera.near = 150;
+    this.sunLight.shadow.camera.far = 18000;
     this.fillLight = new THREE.DirectionalLight(0x93c5fd, 0.45);
     this.fillLight.position.set(-2400, 1800, -1800);
 
-    this.scene.add(this.hemiLight, this.sunLight, this.fillLight);
-    this.scene.add(this.terrainLayer.group, this.trailLayer.group, this.liftLayer.group);
+    this.scene.add(this.hemiLight, this.sunLight, this.sunLight.target, this.fillLight);
+    this.scene.add(
+      this.terrainLayer.group,
+      this.trailLayer.group,
+      this.liftLayer.group,
+      this.sunLayer.group
+    );
 
     // Live GPS glowing blue beacon + compass heading wedge
     const dotGeo = new THREE.SphereGeometry(12, 16, 16);
@@ -229,23 +279,38 @@ export class SceneManager {
     onBuildStage?.('构建 3D 雪道与缆车模型…');
 
     this.resort = resort;
+    this.stopRunFlythrough();
+    this.profileFollow = null;
+    this.sunSchedule = null;
+    this.sunScheduleDate = '';
     this.selectedRunId = null;
     this.selectedLiftId = null;
     this.currentFilter = 'all';
     this.gpsGroup.visible = false;
 
-    this.trailLayer.setRuns(
-      resort.runs,
-      options.trailColorMode,
-      (x, z, fallbackY) => this.terrainLayer.sampleHeightAt(x, z, fallbackY)
-    );
+    const sampler = (x: number, z: number, fallbackY: number) =>
+      this.terrainLayer.sampleHeightAt(x, z, fallbackY);
+    setActiveTerrainSampler(sampler);
+
+    this.trailLayer.setRuns(resort.runs, options.trailColorMode, sampler);
     this.liftLayer.setLifts(resort.lifts);
     this.liftLayer.setAnimate(options.animateLifts);
     this.labelOverlay.setResort(resort);
     this.labelOverlay.setFilter('all');
     this.labelOverlay.setSelection(null, null);
 
+    // Fit directional shadow frustum tightly around the loaded mountain
+    const ext = Math.max(2200, resort.bounds.radiusM * 1.25);
+    this.sunLight.shadow.camera.left = -ext;
+    this.sunLight.shadow.camera.right = ext;
+    this.sunLight.shadow.camera.top = ext;
+    this.sunLight.shadow.camera.bottom = -ext;
+    this.sunLight.shadow.camera.updateProjectionMatrix();
+
     this.setEnvironment(options.terrainLayerMode, options.nightMode);
+    if (this.sunSimState.enabled) {
+      this.applySolarLighting();
+    }
     this.syncVisualState();
 
     // Jump cleanly to overview pose for the newly loaded resort
@@ -271,24 +336,164 @@ export class SceneManager {
   public setEnvironment(terrainMode: TerrainLayerMode, nightMode: boolean): void {
     this.terrainMode = terrainMode;
     this.nightMode = nightMode;
+    if (this.sunSimState.enabled && !nightMode) {
+      this.applySolarLighting();
+      return;
+    }
+    this.terrainLayer.setShadowsEnabled(false);
+    this.sunLight.castShadow = false;
+    this.sunLayer.update({
+      visible: false,
+      showArc: false,
+      solar: { altitudeDeg: 35, azimuthDeg: 180, sunDir: [0, 1, 0], isDaylight: true, phase: 'day' },
+      cloudCoverPct: null,
+    });
     this.terrainLayer.setMode(terrainMode, nightMode);
 
     if (nightMode) {
       const sky = new THREE.Color(0x0b132b);
       this.scene.background = sky;
       this.scene.fog = new THREE.FogExp2(0x0b132b, 0.000075);
+      this.hemiLight.color.setHex(0x93c5fd);
+      this.hemiLight.groundColor.setHex(0x1e293b);
       this.hemiLight.intensity = 0.45;
+      this.sunLight.color.setHex(0xfffbeb);
+      this.sunLight.position.set(2200, 3600, 1900);
       this.sunLight.intensity = 0.55;
       this.fillLight.intensity = 0.35;
     } else {
       const sky = new THREE.Color(0xdbeafe);
       this.scene.background = sky;
       this.scene.fog = new THREE.FogExp2(0xdbeafe, 0.000048);
+      this.hemiLight.color.setHex(0xe0f2fe);
+      this.hemiLight.groundColor.setHex(0x94a3b8);
       this.hemiLight.intensity = 1.15;
+      this.sunLight.color.setHex(0xfffbeb);
+      this.sunLight.position.set(2200, 3600, 1900);
       this.sunLight.intensity = 1.35;
       this.fillLight.intensity = 0.45;
     }
     this.syncVisualState();
+  }
+
+  public setSolarSimulation(params: {
+    enabled: boolean;
+    showArc: boolean;
+    dateIso: string;
+    hour: number;
+    cloudCoverPct: number | null;
+  }): void {
+    this.sunSimState = params;
+    if (!params.enabled) {
+      this.setEnvironment(this.terrainMode, this.nightMode);
+      return;
+    }
+    this.applySolarLighting();
+  }
+
+  private applySolarLighting(): void {
+    if (!this.resort) return;
+    const { dateIso, hour, showArc, cloudCoverPct } = this.sunSimState;
+    const { centerLat, centerLng } = this.resort.projection;
+
+    if (!this.sunSchedule || this.sunScheduleDate !== dateIso) {
+      this.sunSchedule = computeDaySunSchedule(centerLat, centerLng, dateIso);
+      this.sunScheduleDate = dateIso;
+      this.sunLayer.setSchedule(this.sunSchedule, this.resort.bounds.radiusM);
+    }
+
+    const solar = computeSolarPosition(centerLat, centerLng, dateIso, hour);
+    const cloudFrac = cloudCoverPct !== null ? Math.max(0, Math.min(1, cloudCoverPct / 100)) : 0.2;
+    const clearness = 1 - cloudFrac * 0.72; // Heavy overcast softens direct sunlight & shadows
+
+    this.sunLayer.update({
+      visible: true,
+      showArc,
+      solar,
+      cloudCoverPct,
+    });
+
+    const isSolarNight = solar.altitudeDeg <= -2;
+    this.terrainLayer.setMode(this.terrainMode, isSolarNight);
+
+    // Position directional sunlight along exact astronomical vector
+    const dist = Math.max(4200, this.resort.bounds.radiusM * 2.4);
+    const [sx, sy, sz] = solar.sunDir;
+    this.sunLight.position.set(sx * dist, Math.max(sy * dist, 160), sz * dist);
+    this.sunLight.target.position.set(0, 0, 0);
+    this.sunLight.target.updateMatrixWorld();
+
+    const castShadows = solar.altitudeDeg > 1.5;
+    this.terrainLayer.setShadowsEnabled(castShadows);
+    this.sunLight.castShadow = castShadows;
+
+    // Interpolate atmospheric sky, sunlight color temperature & shadow contrast
+    const skyColor = new THREE.Color();
+    const sunColor = new THREE.Color();
+    const hemiSky = new THREE.Color();
+    const hemiGround = new THREE.Color();
+
+    if (solar.altitudeDeg <= -2) {
+      skyColor.setHex(0x0b132b);
+      sunColor.setHex(0x93c5fd);
+      hemiSky.setHex(0x4f78c4);
+      hemiGround.setHex(0x162238);
+      this.sunLight.intensity = 0.24;
+      this.hemiLight.intensity = 0.42;
+      this.fillLight.intensity = 0.22;
+    } else if (solar.altitudeDeg < 14) {
+      // Golden hour / sunrise / sunset: warm golden direct sun + crisp alpine ice-blue sky fill in shadows
+      const t = Math.max(0, Math.min(1, (solar.altitudeDeg + 2) / 16));
+      skyColor.lerpColors(new THREE.Color(0x2e356e), new THREE.Color(0xf7d8b5), t);
+      skyColor.lerp(new THREE.Color(0xc8d6e8), cloudFrac * 0.48);
+      sunColor.lerpColors(new THREE.Color(0xff8e42), new THREE.Color(0xffe7b3), t);
+      hemiSky.lerpColors(new THREE.Color(0x6b93d6), new THREE.Color(0xaed0f7), t);
+      hemiGround.lerpColors(new THREE.Color(0x4f6482), new THREE.Color(0x7c93b0), t);
+      this.sunLight.intensity = (1.05 + t * 1.15) * clearness;
+      this.hemiLight.intensity = 0.68 + t * 0.3 + cloudFrac * 0.28;
+      this.fillLight.intensity = 0.24;
+    } else {
+      // Crisp alpine daytime
+      const elevBoost = Math.min(1, (solar.altitudeDeg - 14) / 26);
+      skyColor.lerpColors(new THREE.Color(0xdbeafe), new THREE.Color(0xbfdbfe), elevBoost);
+      skyColor.lerp(new THREE.Color(0xcbd5e1), cloudFrac * 0.62);
+      sunColor.lerpColors(new THREE.Color(0xfff4d6), new THREE.Color(0xfffdf7), elevBoost);
+      hemiSky.setHex(0xd8ecff);
+      hemiGround.setHex(0x7a92b0);
+      // Crisp sun-to-sky contrast makes sunlit slopes bright snow-white and shaded valleys cool glacier blue
+      this.sunLight.intensity = (1.85 + elevBoost * 0.45) * clearness;
+      this.hemiLight.intensity = 0.72 + cloudFrac * 0.48;
+      this.fillLight.intensity = 0.22 + cloudFrac * 0.22;
+    }
+
+    this.scene.background = skyColor;
+    this.scene.fog = new THREE.FogExp2(skyColor.getHex(), isSolarNight ? 0.000075 : 0.000048);
+    this.sunLight.color.copy(sunColor);
+    this.hemiLight.color.copy(hemiSky);
+    this.hemiLight.groundColor.copy(hemiGround);
+
+    // Recompute shadow map ONCE on slider change (0ms cost during camera orbit)
+    if (castShadows) {
+      this.renderer.shadowMap.needsUpdate = true;
+    }
+
+    this.trailLayer.applyVisualState({
+      filter: this.currentFilter,
+      selectedRunId: this.selectedRunId,
+      highlightedRunIds: this.getHighlightedRunIds(),
+      nightMode: this.nightMode || isSolarNight,
+    });
+  }
+
+  private getHighlightedRunIds(): Set<string> {
+    const set = new Set<string>();
+    if (this.resort && this.selectedLiftId) {
+      const lift = this.resort.lifts.find((l) => l.id === this.selectedLiftId);
+      if (lift) {
+        for (const rid of lift.servesRunIds) set.add(rid);
+      }
+    }
+    return set;
   }
 
   public setTrailColorMode(mode: TrailColorMode): void {
@@ -326,8 +531,122 @@ export class SceneManager {
     }
   }
 
-  public setProfileCursor(pos: [number, number, number] | null): void {
-    this.trailLayer.setProfileCursor(pos);
+  public setProfileCursor(pos: [number, number, number] | null, povPose?: CameraPose | null): void {
+    if (!pos) {
+      this.stopRunFlythrough();
+      this.trailLayer.setProfileCursor(null);
+      this.profileFollow = null;
+      return;
+    }
+    const snappedY = this.terrainLayer.sampleHeightAt(pos[0], pos[2], pos[1]);
+    this.trailLayer.setProfileCursor([pos[0], snappedY, pos[2]]);
+    if (!povPose) {
+      this.profileFollow = null;
+      return;
+    }
+    this.tween = null;
+    if (!this.profileFollow) {
+      this.profileFollow = {
+        pos: new THREE.Vector3(...povPose.position),
+        target: new THREE.Vector3(...povPose.target),
+      };
+    } else {
+      this.profileFollow.pos.set(...povPose.position);
+      this.profileFollow.target.set(...povPose.target);
+    }
+  }
+
+  /**
+   * Smoothly scrub to an exact continuous arc-length distance (meters) along a run's
+   * elevation profile without snapping between discrete vertices.
+   */
+  public scrubProfileDistance(profile: ProfilePoint[], distM: number | null): void {
+    this.stopRunFlythrough();
+    if (distM === null || profile.length < 2) {
+      this.trailLayer.setProfileCursor(null);
+      this.profileFollow = null;
+      return;
+    }
+    this.applyContinuousProfilePose(profile, distM);
+  }
+
+  /**
+   * Runs a continuous 60fps downhill ski flythrough directly inside the WebGL rAF loop
+   * (zero discrete vertex jumps and zero full-tree React re-renders).
+   */
+  public startRunFlythrough(
+    profile: ProfilePoint[],
+    startDistM: number,
+    onTick: (distM: number) => void,
+    onStop: () => void
+  ): void {
+    this.stopRunFlythrough(false);
+    if (profile.length < 2) {
+      onStop();
+      return;
+    }
+    const maxDistM = Math.max(1, profile[profile.length - 1][0]);
+    const clampedStart = startDistM >= maxDistM - 5 ? 0 : Math.max(0, startDistM);
+    const speedMps = Math.max(90, Math.min(185, maxDistM / 16));
+
+    this.tween = null;
+    this.trailLayer.setFlythroughActive(true);
+    this.runFlythrough = {
+      profile,
+      distM: clampedStart,
+      maxDistM,
+      speedMps,
+      lastSegmentIndex: -1,
+      onTick,
+      onStop,
+    };
+    this.applyContinuousProfilePose(profile, clampedStart);
+    onTick(clampedStart);
+  }
+
+  public stopRunFlythrough(notify = true): void {
+    this.trailLayer.setFlythroughActive(false);
+    if (!this.runFlythrough) return;
+    const cb = this.runFlythrough.onStop;
+    this.runFlythrough = null;
+    if (notify) cb();
+  }
+
+  private applyContinuousProfilePose(profile: ProfilePoint[], distM: number): void {
+    const sample = sampleProfileAtDistance(profile, distM);
+    if (!sample) return;
+    const sampler = (x: number, z: number, fallback: number) =>
+      this.terrainLayer.sampleHeightAt(x, z, fallback);
+    const snappedY = sampler(sample.x, sample.z, sample.y);
+    this.trailLayer.setProfileCursor([sample.x, snappedY, sample.z]);
+
+    const povPose = computeDownhillPovPoseAtDistance(profile, distM, sampler);
+    if (!povPose) return;
+
+    // When crossing a disconnected multi-branch splice seam during flythrough,
+    // snap cleanly to the new branch's start pose instead of clipping through ridges.
+    const crossedBranchSeam =
+      this.runFlythrough !== null &&
+      this.runFlythrough.lastSegmentIndex !== -1 &&
+      this.runFlythrough.lastSegmentIndex !== sample.segmentIndex;
+    if (this.runFlythrough) {
+      this.runFlythrough.lastSegmentIndex = sample.segmentIndex;
+    }
+
+    this.tween = null;
+    if (crossedBranchSeam) {
+      this.camera.position.set(...povPose.position);
+      this.controls.target.set(...povPose.target);
+    }
+    if (!this.profileFollow) {
+      this.profileFollow = {
+        pos: new THREE.Vector3(...povPose.position),
+        target: new THREE.Vector3(...povPose.target),
+      };
+    } else {
+      this.profileFollow.pos.set(...povPose.position);
+      this.profileFollow.target.set(...povPose.target);
+    }
   }
 
   public setGpsLocalPosition(
@@ -412,6 +731,8 @@ export class SceneManager {
   }
 
   private flyToPose(pose: CameraPose, duration = 0.72): void {
+    this.stopRunFlythrough();
+    this.profileFollow = null;
     this.tween = {
       startPos: this.camera.position.clone(),
       endPos: new THREE.Vector3(...pose.position),
@@ -499,6 +820,8 @@ export class SceneManager {
 
   private handlePointerDown = (e: PointerEvent) => {
     this.tween = null; // User drag immediately interrupts fly-to
+    this.stopRunFlythrough();
+    this.profileFollow = null;
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     this.pointerDownPos = { x: e.clientX, y: e.clientY, time: performance.now() };
   };
@@ -559,6 +882,8 @@ export class SceneManager {
 
   private handleControlStart = () => {
     this.isDragging = true;
+    this.stopRunFlythrough();
+    this.profileFollow = null;
   };
 
   private handleControlEnd = () => {
@@ -584,6 +909,21 @@ export class SceneManager {
       const dt = Math.min(0.05, (now - this.lastTime) / 1000);
       this.lastTime = now;
 
+      if (this.runFlythrough) {
+        this.runFlythrough.distM += this.runFlythrough.speedMps * dt;
+        if (this.runFlythrough.distM >= this.runFlythrough.maxDistM) {
+          const endDist = this.runFlythrough.maxDistM;
+          const profile = this.runFlythrough.profile;
+          const onTick = this.runFlythrough.onTick;
+          this.applyContinuousProfilePose(profile, endDist);
+          onTick(endDist);
+          this.stopRunFlythrough(true);
+        } else {
+          this.applyContinuousProfilePose(this.runFlythrough.profile, this.runFlythrough.distM);
+          this.runFlythrough.onTick(this.runFlythrough.distM);
+        }
+      }
+
       if (this.tween) {
         this.tween.elapsed += dt;
         const rawT = Math.min(1, this.tween.elapsed / this.tween.duration);
@@ -591,6 +931,21 @@ export class SceneManager {
         this.camera.position.lerpVectors(this.tween.startPos, this.tween.endPos, eased);
         this.controls.target.lerpVectors(this.tween.startTarget, this.tween.endTarget, eased);
         if (rawT >= 1) this.tween = null;
+      } else if (this.profileFollow) {
+        // Silky critically-damped cinema gimbal follow during 60fps flythrough & scrubbing
+        const posAlpha = 1 - Math.exp(-(this.runFlythrough ? 5.6 : 8.5) * dt);
+        const tgtAlpha = 1 - Math.exp(-(this.runFlythrough ? 4.8 : 8.5) * dt);
+        this.camera.position.lerp(this.profileFollow.pos, posAlpha);
+        this.controls.target.lerp(this.profileFollow.target, tgtAlpha);
+        if (
+          !this.runFlythrough &&
+          this.camera.position.distanceToSquared(this.profileFollow.pos) < 0.25 &&
+          this.controls.target.distanceToSquared(this.profileFollow.target) < 0.25
+        ) {
+          this.camera.position.copy(this.profileFollow.pos);
+          this.controls.target.copy(this.profileFollow.target);
+          this.profileFollow = null;
+        }
       }
 
       this.controls.update();
@@ -621,6 +976,8 @@ export class SceneManager {
 
   public dispose(): void {
     this.disposed = true;
+    this.stopRunFlythrough(false);
+    this.profileFollow = null;
     if (this.rafId !== null) cancelAnimationFrame(this.rafId);
     this.resizeObserver.disconnect();
     this.controls.removeEventListener('start', this.handleControlStart);
@@ -632,6 +989,7 @@ export class SceneManager {
     document.removeEventListener('visibilitychange', this.handleVisibilityChange);
 
     this.labelOverlay.dispose();
+    this.sunLayer.dispose();
     this.terrainLayer.dispose();
     this.trailLayer.dispose();
     this.liftLayer.dispose();

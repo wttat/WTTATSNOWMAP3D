@@ -1,5 +1,8 @@
-import { Flame, Moon, Mountain, Ruler, Shield, TrendingDown, Users, X } from 'lucide-react';
+import { useMemo } from 'react';
+import { Flame, Moon, Mountain, Ruler, Shield, Sun, TrendingDown, Users, X } from 'lucide-react';
+import { sampleActiveTerrainHeight } from '../engine/activeTerrainSampler';
 import { DIFFICULTY_META, getLiftMeta, slopeDegToHex } from '../engine/colors';
+import { computeRunSunExposure, computeSolarPosition, formatHourHHMM } from '../engine/solar';
 import { useSkiMapStore } from '../store/useSkiMapStore';
 import { LiftTypeIcon } from './LiftTypeIcon';
 import { ProfileChart } from './ProfileChart';
@@ -8,22 +11,53 @@ export function DetailBottomSheet() {
   const resortData = useSkiMapStore((s) => s.resortData);
   const selectedRunId = useSkiMapStore((s) => s.selectedRunId);
   const selectedLiftId = useSkiMapStore((s) => s.selectedLiftId);
+  const sunMode = useSkiMapStore((s) => s.sunMode);
+  const sunDateIso = useSkiMapStore((s) => s.sunDateIso);
+  const sunHour = useSkiMapStore((s) => s.sunHour);
+  const setSunMode = useSkiMapStore((s) => s.setSunMode);
+  const setSunHour = useSkiMapStore((s) => s.setSunHour);
   const profileCursorIndex = useSkiMapStore((s) => s.profileCursorIndex);
   const setProfileCursorIndex = useSkiMapStore((s) => s.setProfileCursorIndex);
   const selectRun = useSkiMapStore((s) => s.selectRun);
   const selectLift = useSkiMapStore((s) => s.selectLift);
   const clearSelection = useSkiMapStore((s) => s.clearSelection);
 
-  if (!resortData || (!selectedRunId && !selectedLiftId)) return null;
+  const selectedRun =
+    resortData && selectedRunId ? resortData.runs.find((r) => r.id === selectedRunId) ?? null : null;
+  const selectedLift =
+    resortData && selectedLiftId ? resortData.lifts.find((l) => l.id === selectedLiftId) ?? null : null;
 
-  const selectedRun = selectedRunId
-    ? resortData.runs.find((r) => r.id === selectedRunId) ?? null
-    : null;
-  const selectedLift = selectedLiftId
-    ? resortData.lifts.find((l) => l.id === selectedLiftId) ?? null
-    : null;
+  const sunExposure = useMemo(() => {
+    if (!resortData || !selectedRun) return null;
+    const now = new Date();
+    const nowHour = now.getHours() + now.getMinutes() / 60;
+    let effectiveHour = sunMode ? sunHour : nowHour;
+    let prefix = sunMode ? formatHourHHMM(effectiveHour) : '当前';
 
-  if (!selectedRun && !selectedLift) return null;
+    let solar = computeSolarPosition(
+      resortData.projection.centerLat,
+      resortData.projection.centerLng,
+      sunDateIso,
+      effectiveHour
+    );
+
+    // If checking at night while sun simulator is off, show midday reference so skiers can plan runs
+    if (!sunMode && !solar.isDaylight) {
+      effectiveHour = 12.5;
+      prefix = '正午参考';
+      solar = computeSolarPosition(
+        resortData.projection.centerLat,
+        resortData.projection.centerLng,
+        sunDateIso,
+        effectiveHour
+      );
+    }
+
+    const res = computeRunSunExposure(selectedRun, solar, sampleActiveTerrainHeight);
+    return { ...res, prefix, targetHour: effectiveHour };
+  }, [resortData, selectedRun, sunMode, sunDateIso, sunHour]);
+
+  if (!resortData || (!selectedRun && !selectedLift)) return null;
 
   return (
     <section className="bottom-sheet lg-surface" aria-label="雪道或缆车详情">
@@ -46,6 +80,20 @@ export function DetailBottomSheet() {
                   <span className="lit-badge">
                     <Moon size={11} /> 夜场灯光
                   </span>
+                )}
+                {sunExposure && (
+                  <button
+                    type="button"
+                    className={`sun-exp-badge is-${sunExposure.status}`}
+                    onClick={() => {
+                      setSunHour(sunExposure.targetHour);
+                      setSunMode(true);
+                      clearSelection();
+                    }}
+                    title="点击进入 3D 太阳光影模拟"
+                  >
+                    <Sun size={11} /> {sunExposure.prefix} {sunExposure.label}
+                  </button>
                 )}
                 {selectedRun.segments.length > 1 && (
                   <span className="seg-badge">{selectedRun.segments.length} 段组合</span>

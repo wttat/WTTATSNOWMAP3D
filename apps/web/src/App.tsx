@@ -6,6 +6,7 @@ import { DirectoryDrawer } from './components/DirectoryDrawer';
 import { FloatingControls } from './components/FloatingControls';
 import { InfoModal } from './components/InfoModal';
 import { SkiMapCanvas } from './components/SkiMapCanvas';
+import { SunControlBar } from './components/SunControlBar';
 import { TopHeader } from './components/TopHeader';
 import { WeatherForecastDock } from './components/WeatherForecastDock';
 import { useSkiMapStore } from './store/useSkiMapStore';
@@ -81,6 +82,7 @@ export function App() {
       <FloatingControls />
 
       {!loading && resortData && <WeatherForecastDock />}
+      {!loading && resortData && <SunControlBar />}
 
       <DetailBottomSheet />
       <DirectoryDrawer />
