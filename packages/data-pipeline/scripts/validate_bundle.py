@@ -1,4 +1,4 @@
-"""Validate all generated Chongli 3D ski resort bundles for integrity,
+"""Validate all generated 3D ski resort bundles for integrity,
 numeric sanity, non-clipping lifts, and mobile bundle size budgets."""
 
 from __future__ import annotations
@@ -96,7 +96,7 @@ def main() -> None:
             print("  -", err)
         sys.exit(1)
 
-    print("\nALL 4 CHONGLI RESORT BUNDLES PASSED VALIDATION.")
+    print(f"\nALL {len(resorts)} RESORT BUNDLES PASSED VALIDATION.")
 
 
 if __name__ == "__main__":

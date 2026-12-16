@@ -31,7 +31,7 @@ packages/data-pipeline/.venv/bin/pip install -r packages/data-pipeline/requireme
 
 ### Refresh all existing resorts (OpenSkiData + DEM + Esri Satellite)
 ```bash
-# 1. Stream-extract latest OpenSkiData GeoJSON features into cache/chongli_openskidata.json
+# 1. Stream-extract latest OpenSkiData GeoJSON features into cache/openskidata_resorts.json
 python3 packages/data-pipeline/scripts/fetch_openskidata.py
 
 # 2. Fetch AWS Terrarium DEM tiles & build terrain.glb, albedo.webp, slope.webp, resort.json, manifest.json
@@ -48,7 +48,7 @@ python3 packages/data-pipeline/scripts/validate_bundle.py
 
 1. **Data extraction (`packages/data-pipeline/scripts/fetch_openskidata.py`)**:
    - Add the new slug and OpenSkiData/OSM name keywords to `TARGET_RESORTS`.
-   - Expand `CHONGLI_BBOX` (or switch to per-resort bboxes) if the resort lies outside Chongli (`115.25..115.50°E, 40.85..41.02°N`).
+   - Expand `TARGET_BBOX` (or switch to per-resort bboxes) if the resort lies outside the current bounding box (`115.25..115.50°E, 40.85..41.02°N`).
 2. **Resort override YAML (`packages/data-pipeline/overrides/<slug>.yaml`)**:
    - Create `overrides/<slug>.yaml` following `wanlong.yaml` (`id`, `nameZh`, `nameEn`, `tagline`, `region`, `verticalExaggeration`, `paddingM`, `nightSkiing`, `liftNameOverrides`, `runOverrides`).
 3. **UTM Zone check (`packages/data-pipeline/scripts/build_resorts.py`)**:
@@ -61,7 +61,7 @@ python3 packages/data-pipeline/scripts/validate_bundle.py
 4. **Run pipeline**: Execute steps 1–4 above (including `bake_satellite.py <slug>`).
 5. **Frontend registration (`apps/web/src/`)**:
    - Add `<slug>` to `ResortId` union in `src/types/resort.ts`.
-   - Add the tab entry to `RESORT_TABS` in `src/components/TopHeader.tsx` (and adjust `.resort-segmented` grid columns or make it horizontally scrollable if > 4 resorts).
+   - Add the resort entry under its region group (or create a new region group) in `RESORT_REGIONS` inside `src/components/TopHeader.tsx`.
 6. **Verify & Deploy**:
    - Run `cd apps/web && npm run typecheck && npm test && npm run build`.
    - Push to `main`: `.github/workflows/deploy-pages.yml` runs typecheck, Vitest, Vite build, and deploys automatically to GitHub Pages.

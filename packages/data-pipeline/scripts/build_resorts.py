@@ -1,8 +1,8 @@
 """Build 3D terrain (.glb + winter albedo & slope heatmap WebP) and resort.json
-bundles for Chongli's 4 major ski resorts (Wanlong, Genting, Thaiwoo, Fulong).
+bundles for configured ski resorts.
 
 Inputs:
-  - packages/data-pipeline/cache/chongli_openskidata.json  (from fetch_openskidata.py)
+  - packages/data-pipeline/cache/openskidata_resorts.json  (from fetch_openskidata.py)
   - packages/data-pipeline/overrides/<slug>.yaml
   - AWS Terrarium zoom-13 elevation tiles (downloaded & cached locally)
 
@@ -386,7 +386,7 @@ def export_terrain_glb(field: TerrainField, out_path: Path) -> None:
     pos_max = positions.max(axis=0).tolist()
 
     gltf = {
-        "asset": {"version": "2.0", "generator": "chongli-3d-skimap-pipeline"},
+        "asset": {"version": "2.0", "generator": "wttatsnowmap3d-pipeline"},
         "scene": 0,
         "scenes": [{"nodes": [0]}],
         "nodes": [{"mesh": 0, "name": "TerrainMesh"}],
@@ -1208,7 +1208,10 @@ def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
 
 
 def main() -> None:
-    raw_path = CACHE_DIR / "chongli_openskidata.json"
+    raw_path = CACHE_DIR / "openskidata_resorts.json"
+    if not raw_path.exists():
+        legacy_path = CACHE_DIR / "chongli_openskidata.json"
+        raw_path = legacy_path if legacy_path.exists() else raw_path
     if not raw_path.exists():
         raise FileNotFoundError(f"Missing {raw_path}. Run fetch_openskidata.py first.")
 

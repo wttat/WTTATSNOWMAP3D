@@ -1,7 +1,7 @@
 {
   "name": "WTTATSNOWMAP3D",
   "short_name": "WTTATSNOWMAP3D",
-  "description": "WTTATSNOWMAP3D — 崇礼四大雪场（万龙、云顶、太舞、富龙）交互式 3D 雪道、坡度与缆车地图",
+  "description": "WTTATSNOWMAP3D — 交互式 3D 雪场地图，支持雪道坡度、立体缆车、实景卫星与离线缓存",
   "start_url": "./",
   "display": "standalone",
   "orientation": "portrait",

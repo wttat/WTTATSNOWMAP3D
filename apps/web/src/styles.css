@@ -352,10 +352,100 @@ body,
   padding: 2px 6px 8px;
 }
 
+.lg-region-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lg-region-group {
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  background: rgba(255, 255, 255, 0.34);
+  overflow: hidden;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.app-shell[data-theme='night'] .lg-region-group {
+  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.lg-region-group.is-expanded {
+  border-color: rgba(0, 122, 255, 0.42);
+}
+
+.lg-region-toggle {
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.lg-region-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.lg-region-pin {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.lg-region-name {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.lg-region-sub {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.lg-region-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.lg-region-current {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent);
+  background: rgba(0, 122, 255, 0.12);
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.lg-region-count {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.lg-region-arrow {
+  color: var(--text-secondary);
+  transition: transform 0.2s var(--spring);
+}
+
+.lg-region-arrow.is-rotated {
+  transform: rotate(90deg);
+}
+
 .lg-popover-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 8px;
+  padding: 0 8px 8px;
 }
 
 .lg-resort-option {

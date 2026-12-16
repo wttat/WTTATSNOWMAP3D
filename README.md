@@ -1,8 +1,9 @@
-# WTTATSNOWMAP3D（崇礼 3D 雪场地图 · 万龙 / 云顶 / 太舞 / 富龙）
+# WTTATSNOWMAP3D — 3D 交互式雪场地图
 
 面向 **iOS Safari / 移动端浏览器 / PWA** 的纯静态 3D 雪场交互式地图前端，零后端依赖，支持雪山弱网离线缓存、雪道坡度/长度/落差剖面联动分析、立体 3D 缆车结构、高清 WGS-84 实景卫星底图、Open-Meteo 山顶/山脚双海拔 7 天与逐小时天气（蒲福风级）以及雪道级 GPS 定位。
 
 - **在线访问（HTTPS）**：https://wttat.github.io/WTTATSNOWMAP3D/
+- **当前已收录雪场**：万龙、云顶、太舞、富龙（架构支持按需持续扩展更多雪场）
 
 ## 目录结构
 
@@ -14,13 +15,13 @@ WTTATSNOWMAP3D/
 ├── packages/data-pipeline/        # 跨平台离线数据构建管线（Python，0 手工建模）
 │   ├── requirements.txt
 │   ├── scripts/
-│   │   ├── fetch_openskidata.py   # 流式拉取 OpenSkiData 崇礼四雪场原始 3D 矢量
+│   │   ├── fetch_openskidata.py   # 流式拉取 OpenSkiData 目标雪场原始 3D 矢量
 │   │   ├── build_resorts.py       # AWS Terrarium DEM -> GLB 山体、雪山/坡度贴图与 resort.json
 │   │   ├── bake_satellite.py      # Esri World Imagery Z15 -> 2048px 零偏移 satellite.webp
 │   │   └── validate_bundle.py     # 自动校验全部资源包完整性与移动端体积预算
-│   └── overrides/                 # 四大雪场人工校准配置（中文道名、夜场、缆车参数）
+│   └── overrides/                 # 各雪场人工校准配置（中文道名、夜场、缆车参数）
 ├── apps/web/                      # React + TypeScript + Vite + Three.js + PWA 前端
-│   ├── public/resorts/            # 离线构建产出的 4 个雪场静态资源包（~3 MB/场含实景）
+│   ├── public/resorts/            # 离线构建产出的雪场静态资源包（~3 MB/场含实景）
 │   └── src/
 │       ├── engine/                # 纯 TS Three.js 60fps 渲染内核（含直驱 DOM 标签与射线贴地）
 │       ├── bridge/                # PWA 离线缓存、Open-Meteo 气象、雪道级 GPS 与指南针朝向

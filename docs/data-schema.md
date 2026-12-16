@@ -4,7 +4,7 @@
 
 ## 1. 坐标与高程约定
 
-- **投影基准**：WGS-84 经纬度投影至 **UTM Zone 50N（EPSG:32650）**，单位为米。
+- **投影基准**：WGS-84 经纬度投影至雪场所属 **UTM 分带**（如当前收录雪场位于 UTM Zone 50N / EPSG:32650），单位为米。
 - **局部右手坐标系（Three.js）**：
   - `x = easting - originE`（正东为 `+X`）
   - `z = -(northing - originN)`（正南为 `+Z`，使默认北方朝向 `-Z`）
@@ -28,7 +28,7 @@ public/resorts/
 
 ## 3. `resort.json` 核心结构
 
-- `id`: 稳定雪场标识（`wanlong` | `genting` | `thaiwoo` | `fulong`）
+- `id`: 稳定雪场标识（如 `wanlong`、`genting`、`thaiwoo`、`fulong` 等）
 - `nameZh` / `nameEn` / `tagline` / `region`
 - `bounds`: `{ minElevM, maxElevM, verticalDropM, widthM, depthM, radiusM }`
 - `projection`: `{ utmZone: 50, originE, originN, baseElevM, verticalExaggeration, centerLat, centerLng }`

@@ -1,8 +1,7 @@
-"""Stream-extract Chongli 4 major ski resorts from OpenSkiData GeoJSON endpoints.
+"""Stream-extract configured ski resorts from OpenSkiData GeoJSON endpoints.
 
 Avoids writing multi-hundred-MB global GeoJSON files to disk by streaming line-by-line
-from `curl --compressed` and keeping only features belonging to Wanlong, Genting,
-Thaiwoo, and Fulong.
+from `curl --compressed` and keeping only features belonging to configured resorts.
 """
 
 from __future__ import annotations
@@ -17,7 +16,7 @@ from typing import Any
 
 CURL_BIN = shutil.which("curl.exe") or shutil.which("curl") or "curl"
 CACHE_DIR = Path(__file__).resolve().parent.parent / "cache"
-OUT_FILE = CACHE_DIR / "chongli_openskidata.json"
+OUT_FILE = CACHE_DIR / "openskidata_resorts.json"
 
 TARGET_RESORTS: dict[str, list[str]] = {
     "wanlong": ["Wanlong Paradise", "万龙度假天堂"],
@@ -33,8 +32,8 @@ ENDPOINTS = {
     "spots": "https://tiles.openskimap.org/geojson/spots.geojson",
 }
 
-# Chongli broad bounding box (lon_min, lat_min, lon_max, lat_max)
-CHONGLI_BBOX = (115.25, 40.85, 115.50, 41.02)
+# Active target bounding box (lon_min, lat_min, lon_max, lat_max)
+TARGET_BBOX = (115.25, 40.85, 115.50, 41.02)
 
 
 def match_resort_from_text(text: str) -> str | None:
@@ -88,7 +87,7 @@ def stream_filter_geojson(url: str, label: str, area_id_to_slug: dict[str, str] 
             continue
 
         geom = feat.get("geometry") or {}
-        if not feature_in_bbox(geom, CHONGLI_BBOX):
+        if not feature_in_bbox(geom, TARGET_BBOX):
             continue
 
         props = feat.get("properties") or {}
@@ -116,7 +115,7 @@ def stream_filter_geojson(url: str, label: str, area_id_to_slug: dict[str, str] 
     if ret != 0:
         raise RuntimeError(f"curl failed for {url} (exit {ret}): {stderr_out}")
 
-    print(f"[fetch] {label}: scanned {line_count:,} lines, matched {len(matched)} Chongli features.", flush=True)
+    print(f"[fetch] {label}: scanned {line_count:,} lines, matched {len(matched)} target resort features.", flush=True)
     return matched
 
 
@@ -124,7 +123,7 @@ def main() -> None:
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
     # Clean up temporary CSVs if present
-    for csv_name in ("ski_areas.csv", "lifts.csv", "runs.csv", "spots.csv", "chongli_osm.json"):
+    for csv_name in ("ski_areas.csv", "lifts.csv", "runs.csv", "spots.csv"):
         p = CACHE_DIR / csv_name
         if p.exists():
             p.unlink()
