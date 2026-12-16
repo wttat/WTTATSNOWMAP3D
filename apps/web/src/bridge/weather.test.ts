@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest';
+import {
+  formatDayLabel,
+  parseElevationSnapshot,
+  windDegToCompassZh,
+  wmoCodeToMeta,
+} from './weather';
+
+describe('Open-Meteo weather helpers', () => {
+  it('maps wind degrees to 8-point Chinese compass directions', () => {
+    expect(windDegToCompassZh(0)).toBe('北风');
+    expect(windDegToCompassZh(301)).toBe('西北风');
+    expect(windDegToCompassZh(135)).toBe('东南风');
+    expect(windDegToCompassZh(-45)).toBe('西北风');
+  });
+
+  it('maps WMO weather codes including snow codes', () => {
+    expect(wmoCodeToMeta(0)).toEqual({ text: '晴朗', icon: 'sun' });
+    expect(wmoCodeToMeta(73)).toEqual({ text: '中雪', icon: 'snow' });
+    expect(wmoCodeToMeta(75)).toEqual({ text: '大雪', icon: 'snow' });
+  });
+
+  it('parses 7-day elevation snapshot and groups hourly forecasts by date', () => {
+    const snap = parseElevationSnapshot(
+      {
+        elevation: 2102,
+        current: {
+          temperature_2m: -12.7,
+          apparent_temperature: -17.5,
+          wind_speed_10m: 8.2,
+          wind_gusts_10m: 19.4,
+          wind_direction_10m: 301,
+          weather_code: 3,
+        },
+        hourly: {
+          time: ['2026-12-16T09:00', '2026-12-16T14:00', '2026-12-17T10:00'],
+          weather_code: [73, 0, 75],
+          temperature_2m: [-14.2, -9.8, -16.1],
+          apparent_temperature: [-19.4, -14.1, -22.8],
+          snowfall: [0.6, 0, 1.4],
+          wind_speed_10m: [18, 12, 26],
+          wind_gusts_10m: [47, 21, 52],
+          wind_direction_10m: [315, 270, 300],
+        },
+        daily: {
+          time: ['2026-12-16', '2026-12-17'],
+          weather_code: [73, 0],
+          temperature_2m_max: [-8.2, -5.1],
+          temperature_2m_min: [-17.4, -14.8],
+          snowfall_sum: [4.24, 0],
+          wind_gusts_10m_max: [48.6, 22.1],
+          wind_direction_10m_dominant: [315, 270],
+        },
+      },
+      2100
+    );
+
+    expect(snap.elevationM).toBe(2102);
+    expect(snap.windDirZh).toBe('西北风');
+    expect(snap.daily).toHaveLength(2);
+    expect(snap.daily[0].hours).toHaveLength(2);
+    expect(snap.daily[0].hours[0].hourLabel).toBe('09:00');
+    expect(snap.daily[0].hours[0].snowfallCm).toBe(0.6);
+    expect(snap.daily[0].hours[0].isHighWind).toBe(true);
+    expect(snap.daily[0].hours[1].isHighWind).toBe(false);
+    expect(snap.daily[1].hours).toHaveLength(1);
+    expect(snap.daily[1].hours[0].weatherText).toBe('大雪');
+    expect(formatDayLabel('2026-12-18', 2).dateShort).toBe('12/18');
+  });
+});

@@ -1,0 +1,274 @@
+import type { ResortData } from '../types/resort';
+
+export type WeatherIconKind = 'sun' | 'partly' | 'cloud' | 'fog' | 'snow' | 'rain';
+
+export interface HourlyForecast {
+  isoTime: string;
+  hourNum: number;
+  hourLabel: string;
+  weatherCode: number;
+  weatherText: string;
+  icon: WeatherIconKind;
+  tempC: number;
+  apparentTempC: number;
+  snowfallCm: number;
+  windSpeedKmh: number;
+  windGustsKmh: number;
+  windDirZh: string;
+  isHighWind: boolean;
+}
+
+export interface DailyForecast {
+  date: string;
+  dayLabel: string;
+  dateShort: string;
+  weatherCode: number;
+  weatherText: string;
+  icon: WeatherIconKind;
+  tempMaxC: number;
+  tempMinC: number;
+  snowfallCm: number;
+  windGustMaxKmh: number;
+  windDirZh: string;
+  isHighWind: boolean;
+  hours: HourlyForecast[];
+}
+
+export interface ElevationSnapshot {
+  elevationM: number;
+  tempC: number;
+  apparentTempC: number;
+  windSpeedKmh: number;
+  windGustsKmh: number;
+  windDirDeg: number;
+  windDirZh: string;
+  weatherCode: number;
+  weatherText: string;
+  icon: WeatherIconKind;
+  daily: DailyForecast[];
+}
+
+export interface ResortWeatherData {
+  resortId: string;
+  fetchedAt: number;
+  summit: ElevationSnapshot;
+  base: ElevationSnapshot;
+}
+
+const COMPASS_8 = ['北风', '东北风', '东风', '东南风', '南风', '西南风', '西风', '西北风'];
+
+export function windDegToCompassZh(deg: number): string {
+  const normalized = ((deg % 360) + 360) % 360;
+  const idx = Math.round(normalized / 45) % 8;
+  return COMPASS_8[idx];
+}
+
+export function wmoCodeToMeta(code: number): { text: string; icon: DailyForecast['icon'] } {
+  if (code === 0) return { text: '晴朗', icon: 'sun' };
+  if (code === 1 || code === 2) return { text: '多云', icon: 'partly' };
+  if (code === 3) return { text: '阴天', icon: 'cloud' };
+  if (code === 45 || code === 48) return { text: '雾凇/大雾', icon: 'fog' };
+  if ([71, 73, 75, 77, 85, 86].includes(code)) {
+    if (code === 75 || code === 86) return { text: '大雪', icon: 'snow' };
+    if (code === 73) return { text: '中雪', icon: 'snow' };
+    return { text: '小雪', icon: 'snow' };
+  }
+  if ([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82].includes(code)) {
+    return { text: '雨夹雪', icon: 'rain' };
+  }
+  return { text: '多云', icon: 'partly' };
+}
+
+const WEEKDAYS_ZH = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+
+export function formatDayLabel(isoDate: string, idx: number): { dayLabel: string; dateShort: string } {
+  const parts = isoDate.split('-').map(Number);
+  const dt = new Date(parts[0], (parts[1] || 1) - 1, parts[2] || 1);
+  const dateShort = `${parts[1]}/${parts[2]}`;
+  if (idx === 0) return { dayLabel: '今天', dateShort };
+  if (idx === 1) return { dayLabel: '明天', dateShort };
+  return { dayLabel: WEEKDAYS_ZH[dt.getDay()] ?? dateShort, dateShort };
+}
+
+interface OpenMeteoRaw {
+  elevation?: number;
+  current?: {
+    temperature_2m?: number;
+    apparent_temperature?: number;
+    wind_speed_10m?: number;
+    wind_gusts_10m?: number;
+    wind_direction_10m?: number;
+    weather_code?: number;
+  };
+  hourly?: {
+    time?: string[];
+    weather_code?: number[];
+    temperature_2m?: number[];
+    apparent_temperature?: number[];
+    snowfall?: number[];
+    wind_speed_10m?: number[];
+    wind_gusts_10m?: number[];
+    wind_direction_10m?: number[];
+  };
+  daily?: {
+    time?: string[];
+    weather_code?: number[];
+    temperature_2m_max?: number[];
+    temperature_2m_min?: number[];
+    snowfall_sum?: number[];
+    wind_gusts_10m_max?: number[];
+    wind_direction_10m_dominant?: number[];
+  };
+}
+
+export function parseElevationSnapshot(raw: OpenMeteoRaw, fallbackElevM: number): ElevationSnapshot {
+  const cur = raw.current ?? {};
+  const wCode = Number(cur.weather_code ?? 2);
+  const wMeta = wmoCodeToMeta(wCode);
+  const wDir = Number(cur.wind_direction_10m ?? 0);
+
+  const hoursByDate = new Map<string, HourlyForecast[]>();
+  const h = raw.hourly ?? {};
+  const hTimes = h.time ?? [];
+  for (let i = 0; i < hTimes.length; i++) {
+    const iso = hTimes[i];
+    const [datePart, timePart = '00:00'] = iso.split('T');
+    const hourNum = Number(timePart.slice(0, 2)) || 0;
+    const hCode = Number(h.weather_code?.[i] ?? 2);
+    const hMeta = wmoCodeToMeta(hCode);
+    const gustKmh = Math.round(Number(h.wind_gusts_10m?.[i] ?? 0));
+    const item: HourlyForecast = {
+      isoTime: iso,
+      hourNum,
+      hourLabel: `${String(hourNum).padStart(2, '0')}:00`,
+      weatherCode: hCode,
+      weatherText: hMeta.text,
+      icon: hMeta.icon,
+      tempC: Number(Number(h.temperature_2m?.[i] ?? 0).toFixed(1)),
+      apparentTempC: Math.round(Number(h.apparent_temperature?.[i] ?? h.temperature_2m?.[i] ?? 0)),
+      snowfallCm: Number(Number(h.snowfall?.[i] ?? 0).toFixed(1)),
+      windSpeedKmh: Math.round(Number(h.wind_speed_10m?.[i] ?? 0)),
+      windGustsKmh: gustKmh,
+      windDirZh: windDegToCompassZh(Number(h.wind_direction_10m?.[i] ?? 0)),
+      isHighWind: gustKmh >= 45,
+    };
+    const arr = hoursByDate.get(datePart);
+    if (arr) arr.push(item);
+    else hoursByDate.set(datePart, [item]);
+  }
+
+  const d = raw.daily ?? {};
+  const times = d.time ?? [];
+  const daily: DailyForecast[] = times.map((dateStr, idx) => {
+    const code = Number(d.weather_code?.[idx] ?? 2);
+    const meta = wmoCodeToMeta(code);
+    const { dayLabel, dateShort } = formatDayLabel(dateStr, idx);
+    const gustMax = Math.round(Number(d.wind_gusts_10m_max?.[idx] ?? 0));
+    const snowCm = Number(Number(d.snowfall_sum?.[idx] ?? 0).toFixed(1));
+    return {
+      date: dateStr,
+      dayLabel,
+      dateShort,
+      weatherCode: code,
+      weatherText: meta.text,
+      icon: meta.icon,
+      tempMaxC: Math.round(Number(d.temperature_2m_max?.[idx] ?? 0)),
+      tempMinC: Math.round(Number(d.temperature_2m_min?.[idx] ?? 0)),
+      snowfallCm: snowCm,
+      windGustMaxKmh: gustMax,
+      windDirZh: windDegToCompassZh(Number(d.wind_direction_10m_dominant?.[idx] ?? 0)),
+      isHighWind: gustMax >= 45,
+      hours: hoursByDate.get(dateStr) ?? [],
+    };
+  });
+
+  return {
+    elevationM: Math.round(raw.elevation ?? fallbackElevM),
+    tempC: Number(Number(cur.temperature_2m ?? 0).toFixed(1)),
+    apparentTempC: Number(Number(cur.apparent_temperature ?? cur.temperature_2m ?? 0).toFixed(1)),
+    windSpeedKmh: Math.round(Number(cur.wind_speed_10m ?? 0)),
+    windGustsKmh: Math.round(Number(cur.wind_gusts_10m ?? 0)),
+    windDirDeg: Math.round(wDir),
+    windDirZh: windDegToCompassZh(wDir),
+    weatherCode: wCode,
+    weatherText: wMeta.text,
+    icon: wMeta.icon,
+    daily,
+  };
+}
+
+const CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes
+const memCache = new Map<string, ResortWeatherData>();
+
+function buildUrl(lat: number, lng: number, elevationM: number): string {
+  const params = new URLSearchParams({
+    latitude: lat.toFixed(4),
+    longitude: lng.toFixed(4),
+    elevation: String(Math.round(elevationM)),
+    current: 'temperature_2m,apparent_temperature,wind_speed_10m,wind_gusts_10m,wind_direction_10m,weather_code',
+    hourly: 'weather_code,temperature_2m,apparent_temperature,snowfall,wind_speed_10m,wind_gusts_10m,wind_direction_10m',
+    daily: 'weather_code,temperature_2m_max,temperature_2m_min,snowfall_sum,wind_gusts_10m_max,wind_direction_10m_dominant',
+    forecast_days: '7',
+    timezone: 'Asia/Shanghai',
+  });
+  return `https://api.open-meteo.com/v1/forecast?${params.toString()}`;
+}
+
+export async function fetchResortWeather(resort: ResortData, forceRefresh = false): Promise<ResortWeatherData> {
+  const storageKey = `wttatsnowmap3d_weather_v2_${resort.id}`;
+  const now = Date.now();
+
+  if (!forceRefresh) {
+    const inMem = memCache.get(resort.id);
+    if (inMem && now - inMem.fetchedAt < CACHE_TTL_MS) {
+      return inMem;
+    }
+    try {
+      const saved = localStorage.getItem(storageKey);
+      if (saved) {
+        const parsed = JSON.parse(saved) as ResortWeatherData;
+        if (
+          parsed &&
+          now - parsed.fetchedAt < CACHE_TTL_MS &&
+          parsed.summit?.daily?.length === 7 &&
+          parsed.summit.daily[0]?.hours?.length > 0
+        ) {
+          memCache.set(resort.id, parsed);
+          return parsed;
+        }
+      }
+    } catch {
+      // ignore storage failures in private browsing
+    }
+  }
+
+  const { centerLat, centerLng } = resort.projection;
+  const summitUrl = buildUrl(centerLat, centerLng, resort.bounds.maxElevM);
+  const baseUrl = buildUrl(centerLat, centerLng, resort.bounds.minElevM);
+
+  const [resSummit, resBase] = await Promise.all([fetch(summitUrl), fetch(baseUrl)]);
+  if (!resSummit.ok || !resBase.ok) {
+    throw new Error(`Open-Meteo 气象服务响应异常 (${resSummit.status}/${resBase.status})`);
+  }
+
+  const [rawSummit, rawBase] = (await Promise.all([resSummit.json(), resBase.json()])) as [
+    OpenMeteoRaw,
+    OpenMeteoRaw,
+  ];
+
+  const weather: ResortWeatherData = {
+    resortId: resort.id,
+    fetchedAt: now,
+    summit: parseElevationSnapshot(rawSummit, resort.bounds.maxElevM),
+    base: parseElevationSnapshot(rawBase, resort.bounds.minElevM),
+  };
+
+  memCache.set(resort.id, weather);
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(weather));
+  } catch {
+    // non-fatal
+  }
+
+  return weather;
+}

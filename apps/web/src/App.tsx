@@ -7,6 +7,7 @@ import { FloatingControls } from './components/FloatingControls';
 import { InfoModal } from './components/InfoModal';
 import { SkiMapCanvas } from './components/SkiMapCanvas';
 import { TopHeader } from './components/TopHeader';
+import { WeatherForecastDock } from './components/WeatherForecastDock';
 import { useSkiMapStore } from './store/useSkiMapStore';
 
 export function App() {
@@ -14,8 +15,6 @@ export function App() {
   const error = useSkiMapStore((s) => s.error);
   const currentResortId = useSkiMapStore((s) => s.currentResortId);
   const resortData = useSkiMapStore((s) => s.resortData);
-  const selectedRunId = useSkiMapStore((s) => s.selectedRunId);
-  const selectedLiftId = useSkiMapStore((s) => s.selectedLiftId);
   const setManifest = useSkiMapStore((s) => s.setManifest);
   const setResortLoading = useSkiMapStore((s) => s.setResortLoading);
 
@@ -27,20 +26,16 @@ export function App() {
       });
   }, [setManifest]);
 
-  const hasSelection = Boolean(selectedRunId || selectedLiftId);
-
   return (
     <main className="app-shell">
       <SkiMapCanvas />
-      <TopHeader />
-      <DifficultyFilterBar />
+      <div className="top-hud-stack">
+        <TopHeader />
+        <DifficultyFilterBar />
+      </div>
       <FloatingControls />
 
-      {!hasSelection && !loading && resortData && (
-        <div className="bottom-hint-pill">
-          轻点雪道查看坡度与海拔剖面 · 轻点缆车查看可达雪道
-        </div>
-      )}
+      {!loading && resortData && <WeatherForecastDock />}
 
       <DetailBottomSheet />
       <DirectoryDrawer />
