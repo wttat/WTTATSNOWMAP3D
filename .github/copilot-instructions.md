@@ -8,20 +8,21 @@ This repository hosts **WTTATSNOWMAP3D**, a zero-backend iOS mobile-web / PWA 3D
 - **Keep Three.js decoupled from React**: All 3D rendering lives in `apps/web/src/engine/`. Never call React `setState` inside `requestAnimationFrame`. Screen-space labels must go through `LabelOverlayManager` (direct DOM `transform` at 60fps).
 - **iOS Safari 60fps & Liquid Glass guardrails**:
   - Follows Apple's **Liquid Glass** HIG (iOS 26/27): use grouped `GlassEffectContainer`-style capsules (`.lg-surface` / `.lg-surface-dark`) with concentric radii and specular rim highlights, strictly keeping **at most 4–5 concurrent `backdrop-filter` glass containers** on screen (never put individual blur passes on 15+ separate buttons).
-  - Default terrain layer is `'winter'` (`albedo.webp`), switchable to `'satellite'` and `'slope'`.
+  - Default terrain layer is `'winter'` (`albedo.webp`), switchable to `'satellite'` (lazy-loaded 4096×4096 `satellite.webp` on demand so default winter loads stay lightweight) and `'slope'`.
+  - Solar shadow map uses `renderer.shadowMap.autoUpdate = false` and triggers `needsUpdate = true` only when solar time/date changes (0ms overhead while orbiting).
   - Keep mobile DPR capped at `<= 1.5` (`<= 2` on desktop) in `SceneManager.ts`.
   - Always `dispose()` geometries, materials, and textures on resort switch so only 1 mountain resides in GPU memory.
   - Keep visual `verticalExaggeration` strictly decoupled from reported metrics (all lengths, drops, elevations, slopes, and profiles must be computed from raw unexaggerated DEM elevations).
 - **Coordinate System (Zero GCJ-02 Offset)**:
-  - All terrain, trails, lifts, satellite textures, and browser `navigator.geolocation` coordinates are strictly **WGS-84** projected into metric local UTM coordinates (`x = easting - originE`, `z = -(northing - originN)`, `y = (elevM - baseElevM) * verticalExaggeration`).
+  - All terrain, trails, lifts, spots, satellite textures, and browser `navigator.geolocation` coordinates are strictly **WGS-84** projected into metric local UTM coordinates (`x = easting - originE`, `z = -(northing - originN)`, `y = (elevM - baseElevM) * verticalExaggeration`).
   - `apps/web/src/engine/projection.ts` must mirror `packages/data-pipeline/scripts/build_resorts.py` exactly.
-- **Weather & Wind Display**:
-  - Uses live free Open-Meteo (`apps/web/src/bridge/weather.ts`) queried at both summit (`bounds.maxElevM`) and base (`bounds.minElevM`) elevations for 7-day daily + 168h hourly breakdown.
+- **Weather, UV & Wind Display**:
+  - Uses live free Open-Meteo (`apps/web/src/bridge/weather.ts`) queried at both summit (`bounds.maxElevM`) and base (`bounds.minElevM`) elevations for 7-day daily + 168h hourly breakdown (including `cloud_cover`, `direct_radiation`, `uv_index`, `uv_index_max`).
   - Wind force is displayed using the **Chinese WMO Beaufort scale (蒲福风级, 0–12级)** with `>= 6级` highlighted as high-wind warning.
 
 ## 2. Automated 3D Asset & Texture Pipeline (Cross-Platform)
 
-All 3D models and textures are 100% script-generated (zero manual 3D modeling). All scripts use cross-platform `curl` and work on Windows, macOS, and Linux (including GitHub Cloud Sessions).
+All 3D models and textures are 100% script-generated (zero manual 3D modeling). All scripts use cross-platform `curl` and work on Windows, macOS, and Linux (including GitHub Cloud Sessions and `.github/workflows/build-resorts.yml`).
 
 ### Setup Python environment
 ```bash
@@ -29,36 +30,36 @@ python3 -m venv packages/data-pipeline/.venv
 packages/data-pipeline/.venv/bin/pip install -r packages/data-pipeline/requirements.txt
 ```
 
-### Refresh all existing resorts (OpenSkiData + DEM + Esri Satellite)
+### Refresh existing resorts (OpenSkiData + Mapterhorn GLO-30 DEM + 4K Esri Satellite)
 ```bash
 # 1. Stream-extract latest OpenSkiData GeoJSON features into cache/openskidata_resorts.json
 python3 packages/data-pipeline/scripts/fetch_openskidata.py
 
-# 2. Fetch AWS Terrarium DEM tiles & build terrain.glb, albedo.webp, slope.webp, resort.json, manifest.json
+# 2. Fetch Mapterhorn Z12 512px (Copernicus GLO-30, fallback AWS Terrarium Z13) DEM tiles & build
+#    terrain.glb (193x193 or 251x251 for >6.5km mega-resorts, uint16 indices), albedo.webp, slope.webp, resort.json, manifest.json
 python3 packages/data-pipeline/scripts/build_resorts.py
 
-# 3. Fetch Esri World Imagery Z15 WGS-84 tiles & bake 2048px satellite.webp onto exact UTM UVs
-python3 packages/data-pipeline/scripts/bake_satellite.py wanlong genting thaiwoo fulong
+# 3. Fetch Esri World Imagery Z16/Z17 WGS-84 tiles concurrently & bake 4096px satellite.webp onto exact UTM UVs
+python3 packages/data-pipeline/scripts/bake_satellite.py
 
-# 4. Validate all generated bundles (schema, numeric sanity, GLB header, bundle byte budget <= 4.2 MB)
+# 4. Validate all generated bundles (schema, numeric sanity, GLB header, bundle byte budget <= 9.5 MB incl. lazy 4K satellite)
 python3 packages/data-pipeline/scripts/validate_bundle.py
 ```
 
-## 3. Checklist: How to Add a New Ski Resort (e.g. 雪如意, 北大湖, 松花湖, 禾木)
+## 3. Checklist: How to Add a New Ski Resort
 
 1. **Data extraction (`packages/data-pipeline/scripts/fetch_openskidata.py`)**:
    - Add the new slug and OpenSkiData/OSM name keywords to `TARGET_RESORTS`.
-   - Expand `TARGET_BBOX` (or switch to per-resort bboxes) if the resort lies outside the current bounding box (`115.25..115.50°E, 40.85..41.02°N`).
+   - Add the resort's `(lon_min, lat_min, lon_max, lat_max)` entry to `RESORT_BBOXES`.
 2. **Resort override YAML (`packages/data-pipeline/overrides/<slug>.yaml`)**:
-   - Create `overrides/<slug>.yaml` following `wanlong.yaml` (`id`, `nameZh`, `nameEn`, `tagline`, `region`, `verticalExaggeration`, `paddingM`, `nightSkiing`, `liftNameOverrides`, `runOverrides`).
+   - Create `overrides/<slug>.yaml` following `wanlong.yaml` / `jinshanling.yaml` (`id`, `nameZh`, `nameEn`, `tagline`, `region`, `utmZone`, `verticalExaggeration`, `paddingM`, `nightSkiing`, `liftNameOverrides`, `runOverrides`).
 3. **UTM Zone check (`packages/data-pipeline/scripts/build_resorts.py`)**:
-   - Chongli / Beijing use **UTM Zone 50N** (`UTM_LON0_DEG = 117.0`).
-   - If adding resorts in other Chinese provinces, parameterize `utmZone` per resort (`lon0 = (utmZone - 1) * 6 - 180 + 3`):
-     - Jilin (北大湖 / 松花湖 / 长白山): **Zone 52N** (`129°E`)
-     - Heilongjiang (亚布力): **Zone 52N** (`129°E`)
-     - Xinjiang Altay / Urumqi (禾木吉克普林 / 可可托海 / 将军山 / 丝绸之路): **Zone 45N** (`87°E`)
-   - Add the new `<slug>` to the loop in `build_resorts.py`'s `main()`.
-4. **Run pipeline**: Execute steps 1–4 above (including `bake_satellite.py <slug>`).
+   - `utmZone` is parameterized per resort (`lon0 = (utmZone - 1) * 6 - 180 + 3`):
+     - Chongli / Chengde / Beijing: **Zone 50N** (`117°E`)
+     - Jilin / Heilongjiang: **Zone 52N** (`129°E`)
+     - Xinjiang Altay / Urumqi: **Zone 45N** (`87°E`), Koktokay: **Zone 46N** (`93°E`)
+   - Add the new `<slug>` to `ALL_RESORT_SLUGS` in `build_resorts.py`.
+4. **Run pipeline**: Execute steps 1–4 above (pass `<slug>` to `build_resorts.py` and `bake_satellite.py` to build only the new resort while preserving existing entries in `manifest.json`).
 5. **Frontend registration (`apps/web/src/`)**:
    - Add `<slug>` to `ResortId` union in `src/types/resort.ts`.
    - Add the resort entry under its region group (or create a new region group) in `RESORT_REGIONS` inside `src/components/TopHeader.tsx`.
@@ -70,5 +71,5 @@ python3 packages/data-pipeline/scripts/validate_bundle.py
 
 Preserve attribution in `apps/web/src/components/InfoModal.tsx` and `manifest.json`:
 - OpenSkiData / OpenSkiMap.org & © OpenStreetMap contributors (ODbL)
-- Skimap.org, Who's On First, © Mapterhorn
-- AWS Terrain Tiles, Esri World Imagery, Open-Meteo.com (CC BY 4.0)
+- Skimap.org, Who's On First
+- Mapterhorn (Copernicus GLO-30; fallback AWS Terrain Tiles), Esri World Imagery, Open-Meteo.com (CC BY 4.0)
