@@ -11,6 +11,7 @@ export function DetailBottomSheet() {
   const resortData = useSkiMapStore((s) => s.resortData);
   const selectedRunId = useSkiMapStore((s) => s.selectedRunId);
   const selectedLiftId = useSkiMapStore((s) => s.selectedLiftId);
+  const selectedGladeId = useSkiMapStore((s) => s.selectedGladeId);
   const sunMode = useSkiMapStore((s) => s.sunMode);
   const sunDateIso = useSkiMapStore((s) => s.sunDateIso);
   const sunHour = useSkiMapStore((s) => s.sunHour);
@@ -26,6 +27,10 @@ export function DetailBottomSheet() {
     resortData && selectedRunId ? resortData.runs.find((r) => r.id === selectedRunId) ?? null : null;
   const selectedLift =
     resortData && selectedLiftId ? resortData.lifts.find((l) => l.id === selectedLiftId) ?? null : null;
+  const selectedGlade =
+    resortData && selectedGladeId && resortData.gladeZones
+      ? resortData.gladeZones.find((g) => g.id === selectedGladeId) ?? null
+      : null;
 
   const sunExposure = useMemo(() => {
     if (!resortData || !selectedRun) return null;
@@ -57,7 +62,7 @@ export function DetailBottomSheet() {
     return { ...res, prefix, targetHour: effectiveHour };
   }, [resortData, selectedRun, sunMode, sunDateIso, sunHour]);
 
-  if (!resortData || (!selectedRun && !selectedLift)) return null;
+  if (!resortData || (!selectedRun && !selectedLift && !selectedGlade)) return null;
 
   return (
     <section className="bottom-sheet lg-surface" aria-label="雪道或缆车详情">
@@ -341,6 +346,125 @@ export function DetailBottomSheet() {
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {selectedGlade && (
+        <div className="sheet-content">
+          <div className="sheet-head">
+            <div className="sheet-title-wrap">
+              <div className="badge-row">
+                <span className="glade-badge">🌲 林间野雪（小树林）</span>
+                <span
+                  className="diff-badge"
+                  style={{
+                    backgroundColor: (DIFFICULTY_META[selectedGlade.difficulty] ?? DIFFICULTY_META.advanced).hex,
+                  }}
+                >
+                  {selectedGlade.difficultyCn}
+                </span>
+                <span className="seg-badge">林冠覆盖 {selectedGlade.forestCanopyPct}%</span>
+              </div>
+              <h2 className="sheet-title">{selectedGlade.nameZh}</h2>
+              {selectedGlade.nameEn && <p className="sheet-subtitle">{selectedGlade.nameEn}</p>}
+            </div>
+            <button type="button" className="icon-close" onClick={clearSelection} aria-label="关闭详情">
+              <X size={18} />
+            </button>
+          </div>
+
+          <div className="metrics-grid">
+            <div className="metric-card">
+              <span className="metric-label">林区面积</span>
+              <strong className="metric-val">{selectedGlade.areaHa} 公顷</strong>
+            </div>
+            <div className="metric-card">
+              <span className="metric-label">垂直落差</span>
+              <strong className="metric-val">
+                {Math.max(0, selectedGlade.maxElevM - selectedGlade.minElevM)} m
+              </strong>
+            </div>
+            <div className="metric-card">
+              <span className="metric-label">平均坡度</span>
+              <strong
+                className="metric-val"
+                style={{ color: slopeDegToHex(selectedGlade.avgSlopeDeg) }}
+              >
+                {selectedGlade.avgSlopeDeg}°
+              </strong>
+            </div>
+            <div className="metric-card">
+              <span className="metric-label">95% 最大坡</span>
+              <strong
+                className="metric-val"
+                style={{ color: slopeDegToHex(selectedGlade.maxSlopeDeg) }}
+              >
+                {selectedGlade.maxSlopeDeg}°
+              </strong>
+            </div>
+          </div>
+
+          <div className="elev-bar">
+            <span>上沿海拔 {selectedGlade.maxElevM}m</span>
+            <span className="elev-arrow">→</span>
+            <span>下沿海拔 {selectedGlade.minElevM}m</span>
+          </div>
+
+          {selectedGlade.entryHint && <div className="glade-entry-note">切入参考：{selectedGlade.entryHint}</div>}
+
+          {selectedGlade.adjacentRuns.length > 0 && (
+            <div className="related-row">
+              <span className="related-label">相邻衔接雪道：</span>
+              <div className="related-chips">
+                {selectedGlade.adjacentRuns.map((rName) => {
+                  const run = resortData.runs.find((r) => r.nameZh === rName);
+                  if (!run) return <span key={rName} className="related-chip">{rName}</span>;
+                  const diffHex = (DIFFICULTY_META[run.difficulty] ?? DIFFICULTY_META.intermediate).hex;
+                  return (
+                    <button
+                      key={run.id}
+                      type="button"
+                      className="related-chip"
+                      onClick={() => selectRun(run.id)}
+                    >
+                      <span className="chip-dot" style={{ backgroundColor: diffHex }} />
+                      {run.nameZh}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {selectedGlade.servedByLiftIds.length > 0 && (
+            <div className="related-row">
+              <span className="related-label">可搭乘缆车：</span>
+              <div className="related-chips">
+                {selectedGlade.servedByLiftIds.map((lid) => {
+                  const lift = resortData.lifts.find((l) => l.id === lid);
+                  if (!lift) return null;
+                  const liftMeta = getLiftMeta(lift.type);
+                  return (
+                    <button
+                      key={lid}
+                      type="button"
+                      className="related-chip lift"
+                      style={{ color: liftMeta.badgeBg, borderColor: `${liftMeta.hex}55` }}
+                      onClick={() => selectLift(lid)}
+                    >
+                      <LiftTypeIcon type={lift.type} size={12} />
+                      {lift.nameZh.replace(/（.*）/, '')}
+                      <span className="chip-type-tag">{liftMeta.short}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <div className="width-source-note">
+            边界依据 Esri Z17 卫星林带与雪道净距交叉标定（示意范围），实际开放与安全边界以雪场巡逻队当日现场公告为准。
+          </div>
         </div>
       )}
     </section>

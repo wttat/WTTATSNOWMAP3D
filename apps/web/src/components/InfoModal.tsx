@@ -95,6 +95,12 @@ export function InfoModal() {
               <span className="legend-swatch" style={{ backgroundColor: '#f59e0b' }} />
               <span>金色站房·缆车中转站</span>
             </div>
+            {resortData?.gladeZones && resortData.gladeZones.length > 0 && (
+              <div className="legend-item">
+                <span className="legend-swatch is-glade" />
+                <span>绿斜纹·林间野雪（小树林）</span>
+              </div>
+            )}
           </div>
         </div>
 

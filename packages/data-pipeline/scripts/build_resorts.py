@@ -1401,6 +1401,98 @@ def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
     }
     if spots_out:
         resort_json["spots"] = spots_out
+
+    # Process optional gladed tree-skiing zones (gladeZones in overrides YAML)
+    glade_zones_out: list[dict[str, Any]] = []
+    for gz in overrides.get("gladeZones") or []:
+        poly_ll = gz.get("polygon") or []
+        if len(poly_ll) < 3:
+            continue
+        poly_xyz: list[list[float]] = []
+        elevs_gz: list[float] = []
+        xs_gz: list[float] = []
+        zs_gz: list[float] = []
+        for lon_v, lat_v in poly_ll:
+            gx, gz_coord = field.lonlat_to_local_xz(float(lon_v), float(lat_v))
+            ge = field.sample_elev(gx, gz_coord)
+            gy = field.elev_to_y(ge)
+            poly_xyz.append([round(gx, 1), round(gy, 1), round(gz_coord, 1)])
+            elevs_gz.append(ge)
+            xs_gz.append(gx)
+            zs_gz.append(gz_coord)
+
+        # Compute polygon area (shoelace formula in m^2 -> hectares)
+        area_m2 = 0.0
+        n_v = len(xs_gz)
+        for k in range(n_v):
+            k2 = (k + 1) % n_v
+            area_m2 += xs_gz[k] * zs_gz[k2] - xs_gz[k2] * zs_gz[k]
+        area_ha = round(abs(area_m2) * 0.5 / 10000.0, 1)
+
+        cx = sum(xs_gz) / n_v
+        cz = sum(zs_gz) / n_v
+        ce = field.sample_elev(cx, cz)
+        cy = field.elev_to_y(ce)
+
+        # Estimate interior slope stats on a 7x7 bbox grid inside the polygon
+        min_x, max_x = min(xs_gz), max(xs_gz)
+        min_z, max_z = min(zs_gz), max(zs_gz)
+        slopes_in: list[float] = []
+        elevs_in = list(elevs_gz)
+        for xi in np.linspace(min_x, max_x, 9):
+            for zi in np.linspace(min_z, max_z, 9):
+                # Ray-cast point-in-polygon
+                inside = False
+                j_p = n_v - 1
+                for i_p in range(n_v):
+                    if ((zs_gz[i_p] > zi) != (zs_gz[j_p] > zi)) and (
+                        xi < (xs_gz[j_p] - xs_gz[i_p]) * (zi - zs_gz[i_p]) / (zs_gz[j_p] - zs_gz[i_p] + 1e-9) + xs_gz[i_p]
+                    ):
+                        inside = not inside
+                    j_p = i_p
+                if inside:
+                    e_c = field.sample_elev(float(xi), float(zi))
+                    elevs_in.append(e_c)
+                    gx_e = (field.sample_elev(float(xi) + 18.0, float(zi)) - field.sample_elev(float(xi) - 18.0, float(zi))) / 36.0
+                    gz_e = (field.sample_elev(float(xi), float(zi) + 18.0) - field.sample_elev(float(xi), float(zi) - 18.0)) / 36.0
+                    slopes_in.append(math.degrees(math.atan(math.hypot(gx_e, gz_e))))
+
+        avg_s = round(sum(slopes_in) / len(slopes_in), 1) if slopes_in else 18.0
+        max_s = round(float(np.percentile(slopes_in, 95)), 1) if slopes_in else 24.0
+        e_max_gz = round(max(elevs_in))
+        e_min_gz = round(min(elevs_in))
+
+        # Match aerial lifts whose top station sits higher than glade upper entry and within 950m
+        served_lifts: list[str] = []
+        for lift in lifts_out:
+            if lift["type"] in ("magic_carpet", "platter", "rope_tow"):
+                continue
+            ltx, _, ltz = lift["topStation"]["pos"]
+            if lift["topStation"]["elevM"] >= e_max_gz - 35 and math.hypot(ltx - cx, ltz - cz) <= 1350.0:
+                served_lifts.append(lift["id"])
+
+        gz_diff = gz.get("difficulty") or "advanced"
+        glade_zones_out.append({
+            "id": str(gz["id"]),
+            "nameZh": str(gz["nameZh"]),
+            "nameEn": str(gz.get("nameEn") or ""),
+            "difficulty": gz_diff,
+            "difficultyCn": DIFF_CN.get(gz_diff, "高级道"),
+            "areaHa": area_ha,
+            "minElevM": e_min_gz,
+            "maxElevM": e_max_gz,
+            "avgSlopeDeg": avg_s,
+            "maxSlopeDeg": max_s,
+            "forestCanopyPct": float(gz.get("forestCanopyPct") or 95.0),
+            "adjacentRuns": list(gz.get("adjacentRuns") or []),
+            "entryHint": str(gz.get("entryHint") or ""),
+            "servedByLiftIds": served_lifts[:4],
+            "centroid": [round(cx, 1), round(cy, 1), round(cz, 1)],
+            "polygon": poly_xyz,
+        })
+
+    if glade_zones_out:
+        resort_json["gladeZones"] = glade_zones_out
     if overrides.get("widthAttribution"):
         resort_json["widthAttribution"] = overrides["widthAttribution"]
 

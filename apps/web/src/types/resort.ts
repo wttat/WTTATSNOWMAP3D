@@ -135,6 +135,25 @@ export interface ResortSpot {
   elevM: number;
 }
 
+export interface GladeZone {
+  id: string;
+  nameZh: string;
+  nameEn: string;
+  difficulty: DifficultyLevel;
+  difficultyCn: string;
+  areaHa: number;
+  minElevM: number;
+  maxElevM: number;
+  avgSlopeDeg: number;
+  maxSlopeDeg: number;
+  forestCanopyPct: number;
+  adjacentRuns: string[];
+  entryHint: string;
+  servedByLiftIds: string[];
+  centroid: [number, number, number];
+  polygon: [number, number, number][];
+}
+
 export interface LiftPylon {
   pos: [number, number, number];
   heightM: number;
@@ -174,6 +193,7 @@ export interface ResortData {
   tagline: string;
   region: string;
   spots?: ResortSpot[];
+  gladeZones?: GladeZone[];
   version: string;
   bounds: {
     minElevM: number;

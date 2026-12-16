@@ -58,6 +58,7 @@ interface SkiMapState {
 
   selectedRunId: string | null;
   selectedLiftId: string | null;
+  selectedGladeId: string | null;
   profileCursorIndex: number | null;
 
   cameraPresetNonce: number;
@@ -91,6 +92,7 @@ interface SkiMapState {
 
   selectRun: (runId: string | null) => void;
   selectLift: (liftId: string | null) => void;
+  selectGlade: (gladeId: string | null) => void;
   clearSelection: () => void;
   setProfileCursorIndex: (idx: number | null) => void;
 
@@ -126,6 +128,7 @@ export const useSkiMapStore = create<SkiMapState>((set) => ({
 
   selectedRunId: null,
   selectedLiftId: null,
+  selectedGladeId: null,
   profileCursorIndex: null,
 
   cameraPresetNonce: 0,
@@ -147,6 +150,7 @@ export const useSkiMapStore = create<SkiMapState>((set) => ({
       error: null,
       selectedRunId: null,
       selectedLiftId: null,
+      selectedGladeId: null,
       profileCursorIndex: null,
       difficultyFilter: 'all',
       nightMode: false,
@@ -178,7 +182,7 @@ export const useSkiMapStore = create<SkiMapState>((set) => ({
   toggleAnimateLifts: () => set((s) => ({ animateLifts: !s.animateLifts })),
   toggleShowLabels: () => set((s) => ({ showLabels: !s.showLabels })),
   setDifficultyFilter: (difficultyFilter) =>
-    set({ difficultyFilter, selectedRunId: null, selectedLiftId: null, profileCursorIndex: null }),
+    set({ difficultyFilter, selectedRunId: null, selectedLiftId: null, selectedGladeId: null, profileCursorIndex: null }),
 
   toggleSunPanel: () =>
     set((s) => {
@@ -190,6 +194,7 @@ export const useSkiMapStore = create<SkiMapState>((set) => ({
         nightMode: nextOpen ? false : s.nightMode,
         selectedRunId: nextOpen ? null : s.selectedRunId,
         selectedLiftId: nextOpen ? null : s.selectedLiftId,
+        selectedGladeId: nextOpen ? null : s.selectedGladeId,
       };
     }),
   setSunPanelOpen: (sunPanelOpen) =>
@@ -212,6 +217,7 @@ export const useSkiMapStore = create<SkiMapState>((set) => ({
     set({
       selectedRunId: runId,
       selectedLiftId: null,
+      selectedGladeId: null,
       profileCursorIndex: null,
       directoryOpen: false,
     }),
@@ -219,11 +225,20 @@ export const useSkiMapStore = create<SkiMapState>((set) => ({
     set({
       selectedLiftId: liftId,
       selectedRunId: null,
+      selectedGladeId: null,
+      profileCursorIndex: null,
+      directoryOpen: false,
+    }),
+  selectGlade: (gladeId) =>
+    set({
+      selectedGladeId: gladeId,
+      selectedRunId: null,
+      selectedLiftId: null,
       profileCursorIndex: null,
       directoryOpen: false,
     }),
   clearSelection: () =>
-    set({ selectedRunId: null, selectedLiftId: null, profileCursorIndex: null }),
+    set({ selectedRunId: null, selectedLiftId: null, selectedGladeId: null, profileCursorIndex: null }),
   setProfileCursorIndex: (profileCursorIndex) => set({ profileCursorIndex }),
 
   triggerCameraPreset: (preset) =>

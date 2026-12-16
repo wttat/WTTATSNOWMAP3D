@@ -4,7 +4,7 @@ import { DIFFICULTY_META, getLiftMeta, matchesDifficultyFilter } from './colors'
 
 interface ManagedLabel {
   id: string;
-  kind: 'run' | 'lift' | 'spot' | 'mid-station';
+  kind: 'run' | 'lift' | 'spot' | 'mid-station' | 'glade';
   ownerLiftId?: string;
   anchor: THREE.Vector3;
   basePriority: number;
@@ -25,12 +25,14 @@ export class LabelOverlayManager {
   private container: HTMLElement;
   private onSelectRun: (id: string) => void;
   private onSelectLift: (id: string) => void;
+  private onSelectGlade?: (id: string) => void;
 
   private items: ManagedLabel[] = [];
   private showLabels = true;
   private filter: DifficultyFilter = 'all';
   private selectedRunId: string | null = null;
   private selectedLiftId: string | null = null;
+  private selectedGladeId: string | null = null;
   private cullCooldown = 0;
 
   private readonly tmpVec = new THREE.Vector3();
@@ -38,11 +40,13 @@ export class LabelOverlayManager {
   constructor(
     container: HTMLElement,
     onSelectRun: (id: string) => void,
-    onSelectLift: (id: string) => void
+    onSelectLift: (id: string) => void,
+    onSelectGlade?: (id: string) => void
   ) {
     this.container = container;
     this.onSelectRun = onSelectRun;
     this.onSelectLift = onSelectLift;
+    this.onSelectGlade = onSelectGlade;
   }
 
   public setResort(resort: ResortData): void {
@@ -117,6 +121,31 @@ export class LabelOverlayManager {
       }
     }
 
+    // Add 3D gladed tree-skiing zone pills (小树林)
+    if (resort.gladeZones) {
+      for (const gz of resort.gladeZones) {
+        const elGlade = this.createPill(
+          `🌲 ${gz.nameZh}`,
+          `${gz.areaHa}公顷`,
+          '#10b981',
+          'glade',
+          () => this.onSelectGlade?.(gz.id)
+        );
+        frag.appendChild(elGlade);
+        this.items.push({
+          id: gz.id,
+          kind: 'glade',
+          anchor: new THREE.Vector3(gz.centroid[0], gz.centroid[1] + 26, gz.centroid[2]),
+          basePriority: 195 + gz.areaHa,
+          minLength: 9999,
+          isMagicCarpet: false,
+          el: elGlade,
+          estWidth: Math.min(168, 62 + gz.nameZh.length * 10),
+          visible: false,
+        });
+      }
+    }
+
     for (const run of resort.runs) {
       const seg = run.segments[0];
       if (!seg || seg.points.length === 0) continue;
@@ -161,13 +190,15 @@ export class LabelOverlayManager {
     this.cullCooldown = 0;
   }
 
-  public setSelection(runId: string | null, liftId: string | null): void {
+  public setSelection(runId: string | null, liftId: string | null, gladeId: string | null = null): void {
     this.selectedRunId = runId;
     this.selectedLiftId = liftId;
+    this.selectedGladeId = gladeId;
     for (const item of this.items) {
       const sel =
         (item.kind === 'run' && item.id === runId) ||
-        (item.kind === 'lift' && item.id === liftId);
+        (item.kind === 'lift' && item.id === liftId) ||
+        (item.kind === 'glade' && item.id === gladeId);
       item.el.classList.toggle('is-selected', sel);
     }
     this.cullCooldown = 0;
@@ -204,6 +235,7 @@ export class LabelOverlayManager {
         const selected =
           (item.kind === 'run' && item.id === this.selectedRunId) ||
           (item.kind === 'lift' && item.id === this.selectedLiftId) ||
+          (item.kind === 'glade' && item.id === this.selectedGladeId) ||
           (item.kind === 'mid-station' && item.ownerLiftId === this.selectedLiftId);
 
         if (item.kind === 'lift' && item.isMagicCarpet && !selected) {
@@ -300,7 +332,7 @@ export class LabelOverlayManager {
     text: string,
     subtext: string | undefined,
     badgeColor: string,
-    kind: 'run' | 'lift' | 'spot' | 'mid-station',
+    kind: 'run' | 'lift' | 'spot' | 'mid-station' | 'glade',
     onClick: () => void,
     liftType?: string
   ): HTMLButtonElement {

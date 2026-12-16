@@ -260,14 +260,28 @@ body,
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 4px 10px;
+  height: 24px;
+  padding: 0 10px;
   border-radius: var(--radius-pill);
   background: rgba(15, 23, 42, 0.86);
   color: #ffffff;
   font-size: 13px;
   font-weight: 700;
+  line-height: 1;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
   flex-shrink: 0;
+}
+
+.lg-resort-badge svg,
+.lg-resort-stats svg {
+  display: block;
+  flex-shrink: 0;
+}
+
+.lg-resort-badge strong {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
 }
 
 .app-shell[data-theme='night'] .lg-resort-badge {
@@ -287,8 +301,10 @@ body,
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 11px;
+  height: 24px;
+  font-size: 11.5px;
   font-weight: 600;
+  line-height: 1;
   color: var(--text-primary);
   opacity: 0.86;
   white-space: nowrap;
@@ -297,15 +313,24 @@ body,
   font-variant-numeric: tabular-nums;
 }
 
+.lg-resort-stats > span {
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+  line-height: 1;
+}
+
 .meta-item {
   display: inline-flex;
   align-items: center;
   gap: 3px;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
 }
 
 .meta-divider {
   opacity: 0.4;
+  line-height: 1;
 }
 
 .offline-pill {
@@ -548,16 +573,25 @@ body,
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 4px;
-  padding: 5px 10px;
+  height: 26px;
+  padding: 0 8px;
   border-radius: var(--radius-pill);
   border: none;
   background: transparent;
   color: var(--text-primary);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
+  line-height: 1;
   cursor: pointer;
   transition: background 0.18s var(--spring), color 0.18s ease, transform 0.14s var(--spring);
+}
+
+.filter-chip > span {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
 }
 
 .filter-chip:active {
@@ -583,8 +617,9 @@ body,
 }
 
 .chip-count {
-  font-size: 10px;
-  opacity: 0.72;
+  font-size: 11px;
+  line-height: 1;
+  opacity: 0.68;
   font-variant-numeric: tabular-nums;
 }
 
@@ -2281,6 +2316,49 @@ body,
   border-top-style: dotted;
   border-top-width: 4px;
   border-top-color: #d97706;
+}
+
+.legend-swatch.is-glade {
+  background: repeating-linear-gradient(
+    45deg,
+    rgba(16, 185, 129, 0.25),
+    rgba(16, 185, 129, 0.25) 3px,
+    rgba(5, 150, 105, 0.72) 3px,
+    rgba(5, 150, 105, 0.72) 6px
+  );
+  border: 1px dashed #10b981;
+}
+
+.map-label.glade {
+  background: rgba(6, 95, 70, 0.88);
+  border-color: rgba(110, 231, 183, 0.52);
+}
+
+.glade-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(16, 185, 129, 0.18);
+  color: #047857;
+}
+
+.app-shell[data-theme='night'] .glade-badge {
+  background: rgba(16, 185, 129, 0.26);
+  color: #6ee7b7;
+}
+
+.glade-entry-note {
+  margin-top: 8px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: rgba(16, 185, 129, 0.12);
+  color: var(--text-primary);
+  font-size: 12px;
+  line-height: 1.45;
 }
 
 /* WWDC Liquid Glass Accessibility Adaptations */

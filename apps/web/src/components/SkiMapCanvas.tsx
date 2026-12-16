@@ -31,6 +31,7 @@ export function SkiMapCanvas() {
   const difficultyFilter = useSkiMapStore((s) => s.difficultyFilter);
   const selectedRunId = useSkiMapStore((s) => s.selectedRunId);
   const selectedLiftId = useSkiMapStore((s) => s.selectedLiftId);
+  const selectedGladeId = useSkiMapStore((s) => s.selectedGladeId);
   const activeCameraPreset = useSkiMapStore((s) => s.activeCameraPreset);
   const cameraPresetNonce = useSkiMapStore((s) => s.cameraPresetNonce);
   const gps = useSkiMapStore((s) => s.gps);
@@ -41,6 +42,7 @@ export function SkiMapCanvas() {
   const markResortCached = useSkiMapStore((s) => s.markResortCached);
   const selectRun = useSkiMapStore((s) => s.selectRun);
   const selectLift = useSkiMapStore((s) => s.selectLift);
+  const selectGlade = useSkiMapStore((s) => s.selectGlade);
   const clearSelection = useSkiMapStore((s) => s.clearSelection);
 
   // Initialize Three.js SceneManager once
@@ -52,6 +54,7 @@ export function SkiMapCanvas() {
     const mgr = new SceneManager(el, labelHost, {
       onSelectRun: (id) => selectRun(id),
       onSelectLift: (id) => selectLift(id),
+      onSelectGlade: (id) => selectGlade(id),
       onClearSelection: () => clearSelection(),
     });
     mgr.setCompassDialElement(compassDialRef.current);
@@ -69,7 +72,7 @@ export function SkiMapCanvas() {
       mgr.dispose();
       managerRef.current = null;
     };
-  }, [selectRun, selectLift, clearSelection]);
+  }, [selectRun, selectLift, selectGlade, clearSelection]);
 
   // Load resort bundle whenever currentResortId changes or user retries loading
   useEffect(() => {
@@ -183,8 +186,8 @@ export function SkiMapCanvas() {
   }, [difficultyFilter]);
 
   useEffect(() => {
-    managerRef.current?.setSelection(selectedRunId, selectedLiftId, true);
-  }, [selectedRunId, selectedLiftId]);
+    managerRef.current?.setSelection(selectedRunId, selectedLiftId, true, selectedGladeId);
+  }, [selectedRunId, selectedLiftId, selectedGladeId]);
 
   useEffect(() => {
     if (cameraPresetNonce === 0) return;

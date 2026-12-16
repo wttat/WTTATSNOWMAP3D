@@ -11,6 +11,7 @@ import type {
 } from '../types/resort';
 import { setActiveTerrainSampler } from './activeTerrainSampler';
 import { computeDownhillPovPoseAtDistance, sampleProfileAtDistance } from './cameraMath';
+import { GladeLayer } from './GladeLayer';
 import { LabelOverlayManager } from './LabelOverlayManager';
 import { LiftLayer } from './LiftLayer';
 import { pickFeatureAtScreenPoint } from './PickingService';
@@ -36,6 +37,7 @@ interface CameraTween {
 export interface SceneCallbacks {
   onSelectRun: (runId: string | null) => void;
   onSelectLift: (liftId: string | null) => void;
+  onSelectGlade?: (gladeId: string | null) => void;
   onClearSelection: () => void;
 }
 
@@ -69,6 +71,7 @@ export class SceneManager {
   private fillLight: THREE.DirectionalLight;
 
   private terrainLayer = new TerrainLayer();
+  private gladeLayer = new GladeLayer();
   private trailLayer = new TrailLayer();
   private liftLayer = new LiftLayer();
   private spotLayer = new SpotLayer();
@@ -88,6 +91,7 @@ export class SceneManager {
   private currentFilter: DifficultyFilter = 'all';
   private selectedRunId: string | null = null;
   private selectedLiftId: string | null = null;
+  private selectedGladeId: string | null = null;
   private terrainMode: TerrainLayerMode = 'winter';
   private nightMode = false;
   private sunSchedule: DaySunSchedule | null = null;
@@ -134,7 +138,8 @@ export class SceneManager {
     this.labelOverlay = new LabelOverlayManager(
       labelHost,
       (runId) => this.callbacks.onSelectRun(runId),
-      (liftId) => this.callbacks.onSelectLift(liftId)
+      (liftId) => this.callbacks.onSelectLift(liftId),
+      (gladeId) => this.callbacks.onSelectGlade?.(gladeId)
     );
 
     const width = Math.max(1, container.clientWidth);
@@ -201,6 +206,7 @@ export class SceneManager {
     this.scene.add(this.hemiLight, this.sunLight, this.sunLight.target, this.fillLight);
     this.scene.add(
       this.terrainLayer.group,
+      this.gladeLayer.group,
       this.trailLayer.group,
       this.liftLayer.group,
       this.spotLayer.group,
@@ -288,6 +294,7 @@ export class SceneManager {
     this.sunScheduleDate = '';
     this.selectedRunId = null;
     this.selectedLiftId = null;
+    this.selectedGladeId = null;
     this.currentFilter = 'all';
     this.gpsGroup.visible = false;
 
@@ -295,6 +302,7 @@ export class SceneManager {
       this.terrainLayer.sampleHeightAt(x, z, fallbackY);
     setActiveTerrainSampler(sampler);
 
+    this.gladeLayer.setGlades(resort.gladeZones, sampler);
     this.trailLayer.setRuns(resort.runs, options.trailColorMode, sampler);
     this.liftLayer.setLifts(resort.lifts);
     this.liftLayer.setAnimate(options.animateLifts);
@@ -518,10 +526,16 @@ export class SceneManager {
     this.syncVisualState();
   }
 
-  public setSelection(runId: string | null, liftId: string | null, flyTo = true): void {
+  public setSelection(
+    runId: string | null,
+    liftId: string | null,
+    flyTo = true,
+    gladeId: string | null = null
+  ): void {
     this.selectedRunId = runId;
     this.selectedLiftId = liftId;
-    this.labelOverlay.setSelection(runId, liftId);
+    this.selectedGladeId = gladeId;
+    this.labelOverlay.setSelection(runId, liftId, gladeId);
     this.syncVisualState();
 
     if (flyTo && this.resort) {
@@ -531,6 +545,9 @@ export class SceneManager {
       } else if (liftId) {
         const lift = this.resort.lifts.find((l) => l.id === liftId);
         if (lift) this.flyToLift(lift);
+      } else if (gladeId && this.resort.gladeZones) {
+        const glade = this.resort.gladeZones.find((g) => g.id === gladeId);
+        if (glade) this.flyToGlade(glade);
       }
     }
   }
@@ -792,6 +809,26 @@ export class SceneManager {
     this.flyToPose({ position: [endPos.x, endPos.y, endPos.z], target: [cx, cy, cz] });
   }
 
+  private flyToGlade(glade: NonNullable<ResortData['gladeZones']>[number]): void {
+    const [cx, cy, cz] = glade.centroid;
+    const box = new THREE.Box3();
+    for (const p of glade.polygon) {
+      box.expandByPoint(this.tmpVec.set(p[0], p[1], p[2]));
+    }
+    const size = box.getSize(new THREE.Vector3());
+    const dist = Math.max(720, Math.min(2000, size.length() * 1.25));
+
+    const dir = this.camera.position.clone().sub(this.controls.target);
+    dir.y = 0;
+    if (dir.lengthSq() < 1) dir.set(0.3, 0, -0.95);
+    dir.normalize();
+
+    this.flyToPose({
+      position: [cx + dir.x * dist * 0.8, cy + dist * 0.62, cz + dir.z * dist * 0.8],
+      target: [cx, cy, cz],
+    });
+  }
+
   private syncVisualState(): void {
     if (!this.resort) return;
     const highlightedRunIds = new Set<string>();
@@ -807,8 +844,21 @@ export class SceneManager {
       if (lift) {
         for (const rid of lift.servesRunIds) highlightedRunIds.add(rid);
       }
+    } else if (this.selectedGladeId && this.resort.gladeZones) {
+      const glade = this.resort.gladeZones.find((g) => g.id === this.selectedGladeId);
+      if (glade) {
+        for (const lid of glade.servedByLiftIds) highlightedLiftIds.add(lid);
+        for (const rName of glade.adjacentRuns) {
+          const match = this.resort.runs.find((r) => r.nameZh === rName);
+          if (match) highlightedRunIds.add(match.id);
+        }
+      }
     }
 
+    this.gladeLayer.applySelection(
+      this.selectedGladeId,
+      Boolean(this.selectedRunId || this.selectedLiftId)
+    );
     this.trailLayer.applyVisualState({
       filter: this.currentFilter,
       selectedRunId: this.selectedRunId,
@@ -818,7 +868,7 @@ export class SceneManager {
     this.liftLayer.applyVisualState({
       selectedLiftId: this.selectedLiftId,
       highlightedLiftIds,
-      hasAnySelection: Boolean(this.selectedRunId || this.selectedLiftId),
+      hasAnySelection: Boolean(this.selectedRunId || this.selectedLiftId || this.selectedGladeId),
     });
   }
 
@@ -852,7 +902,7 @@ export class SceneManager {
     );
 
     if (!hit) {
-      if (this.selectedRunId || this.selectedLiftId) {
+      if (this.selectedRunId || this.selectedLiftId || this.selectedGladeId) {
         this.callbacks.onClearSelection();
       }
       return;
@@ -995,6 +1045,7 @@ export class SceneManager {
     this.labelOverlay.dispose();
     this.sunLayer.dispose();
     this.spotLayer.dispose();
+    this.gladeLayer.dispose();
     this.terrainLayer.dispose();
     this.trailLayer.dispose();
     this.liftLayer.dispose();

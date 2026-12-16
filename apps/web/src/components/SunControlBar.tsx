@@ -18,6 +18,7 @@ export function SunControlBar() {
   const sunPlaying = useSkiMapStore((s) => s.sunPlaying);
   const selectedRunId = useSkiMapStore((s) => s.selectedRunId);
   const selectedLiftId = useSkiMapStore((s) => s.selectedLiftId);
+  const selectedGladeId = useSkiMapStore((s) => s.selectedGladeId);
 
   const setSunHour = useSkiMapStore((s) => s.setSunHour);
   const setSunDateIso = useSkiMapStore((s) => s.setSunDateIso);
@@ -66,7 +67,7 @@ export function SunControlBar() {
     return () => cancelAnimationFrame(rafId);
   }, [sunPlaying, schedule, setSunHour]);
 
-  if (!sunPanelOpen || !resortData || !schedule || !solar || selectedRunId || selectedLiftId) {
+  if (!sunPanelOpen || !resortData || !schedule || !solar || selectedRunId || selectedLiftId || selectedGladeId) {
     return null;
   }
 
