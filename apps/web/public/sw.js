@@ -26,8 +26,8 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Always network-first for manifest.json so newly added resorts appear immediately
-  if (url.pathname.endsWith('/resorts/manifest.json')) {
+  // Always network-first for manifest.json & resort.json so new resorts, trail names, and widths appear immediately
+  if (url.pathname.endsWith('/resorts/manifest.json') || url.pathname.endsWith('/resort.json')) {
     const cleanKey = new Request(`${url.origin}${url.pathname}`);
     event.respondWith(
       fetch(req, { cache: 'no-cache' })
