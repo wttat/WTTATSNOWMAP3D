@@ -22,3 +22,5 @@ unnamedLiftLabels:
   magic_carpet: "初级区魔毯"
 runOverrides:
   "20 逸龙道, 20 Hidden Dragon": { difficulty: "advanced" }
+  "15 银龙道（上段）, 15 Silver Dragon (Upper)": { code: "15", nameZh: "银龙道", nameEn: "Silver Dragon" }
+  "15 银龙道（大奔头）, 15 Silver Dragon (Big Forehead)": { code: "", nameZh: "大奔头", nameEn: "Big Forehead" }

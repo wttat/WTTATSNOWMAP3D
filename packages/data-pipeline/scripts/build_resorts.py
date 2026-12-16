@@ -1107,6 +1107,8 @@ def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
                 name_zh = m_ov.group(2).strip()
             else:
                 name_zh = ov_zh
+        if "code" in ov:
+            code = str(ov["code"]).strip().upper()
         if ov.get("nameEn"):
             name_en = str(ov["nameEn"])
 
@@ -1114,7 +1116,7 @@ def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
         if diff not in DIFF_RANK:
             diff = "intermediate"
         is_lit = bool(ov.get("isLit") if "isLit" in ov else (props.get("lit") is True))
-        raw_grooming = props.get("grooming")
+        raw_grooming = ov.get("grooming") if "grooming" in ov else props.get("grooming")
         grooming = raw_grooming if raw_grooming in ("classic", "backcountry", "mogul") else None
         raw_uses = props.get("uses") or []
         is_park = any(u in ("snow_park", "snowpark") for u in raw_uses)
