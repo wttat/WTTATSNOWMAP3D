@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 OUT_ROOT = Path(__file__).resolve().parent.parent.parent.parent / "apps" / "web" / "public" / "resorts"
-MAX_BUNDLE_BYTES = 4_200_000  # 4.2 MB ceiling per resort (including 2048px satellite.webp)
+MAX_BUNDLE_BYTES = 5_500_000  # 5.5 MB ceiling per resort (accommodates 80km+ mega-resorts + 2048px satellite.webp)
 
 
 def check_finite(val: float, label: str, errors: list[str]) -> None:

@@ -55,7 +55,9 @@ RESORT_BBOXES: dict[str, tuple[float, float, float, float]] = {
     "silkroad": (87.25, 43.32, 87.60, 43.58),
 }
 
-PREFILTER_BYTES = (b'"CN"', b"115.", b"126.", b"87.", b"88.", b"89.", b"90.")
+# All features in China carry Who's On First ISO country code "CN"; avoiding bare
+# numeric prefixes like "87." / "89." prevents json.loads() on ~400k non-CN elevations.
+PREFILTER_BYTES = (b'"CN"',)
 
 
 def match_resort_from_text(text: str, candidate_slugs: list[str] | None = None) -> str | None:
@@ -138,8 +140,6 @@ def stream_filter_geojson(url: str, label: str, area_id_to_slug: dict[str, str] 
             # Fallback: if only one configured resort exists in this bbox and the feature has no skiAreas linkage
             if slug is None and len(bbox_slugs) == 1 and not (props.get("skiAreas") or []):
                 slug = bbox_slugs[0]
-                if slug:
-                    break
 
         if slug:
             feat["_resortSlug"] = slug
