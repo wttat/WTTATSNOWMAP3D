@@ -98,7 +98,7 @@ export function InfoModal() {
           <p>
             {manifest?.attribution ??
               'Data from OpenSkiData / OpenSkiMap.org, © OpenStreetMap contributors (ODbL), Skimap.org, Who\'s On First, © Mapterhorn; Elevation via AWS Terrain Tiles.'}{' '}
-            Weather forecast by Open-Meteo.com (CC BY 4.0).
+            Satellite imagery © Esri World Imagery. Weather forecast by Open-Meteo.com (CC BY 4.0).
           </p>
         </div>
       </div>

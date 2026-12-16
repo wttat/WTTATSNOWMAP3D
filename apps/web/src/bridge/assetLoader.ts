@@ -8,7 +8,7 @@ export function getResortAssetUrls(resortId: ResortId) {
     glb: `${RESORT_BASE}/${resortId}/terrain.glb`,
     albedo: `${RESORT_BASE}/${resortId}/albedo.webp`,
     slope: `${RESORT_BASE}/${resortId}/slope.webp`,
-    satellite: resortId === 'wanlong' ? `${RESORT_BASE}/${resortId}/satellite.webp` : null,
+    satellite: `${RESORT_BASE}/${resortId}/satellite.webp`,
   };
 }
 

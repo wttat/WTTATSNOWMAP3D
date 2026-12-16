@@ -9,8 +9,6 @@ import {
   List,
   LocateFixed,
   Moon,
-  Pause,
-  Play,
   Sun,
 } from 'lucide-react';
 import { getResortAssetUrls } from '../bridge/assetLoader';
@@ -31,7 +29,6 @@ export function FloatingControls() {
   const trailColorMode = useSkiMapStore((s) => s.trailColorMode);
   const terrainLayerMode = useSkiMapStore((s) => s.terrainLayerMode);
   const nightMode = useSkiMapStore((s) => s.nightMode);
-  const animateLifts = useSkiMapStore((s) => s.animateLifts);
   const showLabels = useSkiMapStore((s) => s.showLabels);
   const activeCameraPreset = useSkiMapStore((s) => s.activeCameraPreset);
   const gps = useSkiMapStore((s) => s.gps);
@@ -39,7 +36,6 @@ export function FloatingControls() {
   const setTrailColorMode = useSkiMapStore((s) => s.setTrailColorMode);
   const setTerrainLayerMode = useSkiMapStore((s) => s.setTerrainLayerMode);
   const toggleNightMode = useSkiMapStore((s) => s.toggleNightMode);
-  const toggleAnimateLifts = useSkiMapStore((s) => s.toggleAnimateLifts);
   const toggleShowLabels = useSkiMapStore((s) => s.toggleShowLabels);
   const triggerCameraPreset = useSkiMapStore((s) => s.triggerCameraPreset);
   const setDirectoryOpen = useSkiMapStore((s) => s.setDirectoryOpen);
@@ -122,16 +118,6 @@ export function FloatingControls() {
         >
           <Compass size={18} />
           <span>{currentCamLabel}</span>
-        </button>
-
-        <button
-          type="button"
-          className={`ctrl-btn ${animateLifts ? 'is-on' : ''}`}
-          onClick={toggleAnimateLifts}
-          title="开关缆车动态吊厢（关闭可省电）"
-        >
-          {animateLifts ? <Pause size={18} /> : <Play size={18} />}
-          <span>缆车</span>
         </button>
 
         {resortData?.summary.nightSkiing && (

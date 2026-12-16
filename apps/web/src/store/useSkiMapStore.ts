@@ -88,7 +88,7 @@ export const useSkiMapStore = create<SkiMapState>((set) => ({
 
   setManifest: (manifest) => set({ manifest }),
   setResortLoading: (resortId) =>
-    set((s) => ({
+    set({
       currentResortId: resortId,
       loading: true,
       error: null,
@@ -97,11 +97,7 @@ export const useSkiMapStore = create<SkiMapState>((set) => ({
       profileCursorIndex: null,
       difficultyFilter: 'all',
       nightMode: false,
-      terrainLayerMode:
-        resortId !== 'wanlong' && s.terrainLayerMode === 'satellite'
-          ? 'winter'
-          : s.terrainLayerMode,
-    })),
+    }),
   setResortLoaded: (data) =>
     set({
       resortData: data,
