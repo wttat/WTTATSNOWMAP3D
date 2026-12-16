@@ -6,8 +6,9 @@ This repository hosts **WTTATSNOWMAP3D**, a zero-backend iOS mobile-web / PWA 3D
 
 - **Pure static architecture**: All 3D mountain meshes (`terrain.glb`), textures (`albedo.webp`, `slope.webp`, `satellite.webp`), and precomputed run/lift JSON (`resort.json`) live in `apps/web/public/resorts/<slug>/`. Never introduce a required backend server for core 3D map browsing.
 - **Keep Three.js decoupled from React**: All 3D rendering lives in `apps/web/src/engine/`. Never call React `setState` inside `requestAnimationFrame`. Screen-space labels must go through `LabelOverlayManager` (direct DOM `transform` at 60fps).
-- **iOS Safari 60fps & WebGL memory guardrails**:
-  - **NEVER add `backdrop-filter: blur(...)`** to floating HUD elements rendered over the fullscreen WebGL `<canvas>` — iOS Safari forces per-element GPU blur readbacks every frame and halves FPS during orbit.
+- **iOS Safari 60fps & Liquid Glass guardrails**:
+  - Follows Apple's **Liquid Glass** HIG (iOS 26/27): use grouped `GlassEffectContainer`-style capsules (`.lg-surface` / `.lg-surface-dark`) with concentric radii and specular rim highlights, strictly keeping **at most 4–5 concurrent `backdrop-filter` glass containers** on screen (never put individual blur passes on 15+ separate buttons).
+  - Default terrain layer is `'satellite'` (`satellite.webp`), switchable to `'slope'` and `'winter'`.
   - Keep mobile DPR capped at `<= 1.5` (`<= 2` on desktop) in `SceneManager.ts`.
   - Always `dispose()` geometries, materials, and textures on resort switch so only 1 mountain resides in GPU memory.
   - Keep visual `verticalExaggeration` strictly decoupled from reported metrics (all lengths, drops, elevations, slopes, and profiles must be computed from raw unexaggerated DEM elevations).

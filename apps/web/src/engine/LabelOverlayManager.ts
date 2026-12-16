@@ -173,7 +173,7 @@ export class LabelOverlayManager {
         }
         const sx = (this.tmpVec.x * 0.5 + 0.5) * width;
         const sy = (-this.tmpVec.y * 0.5 + 0.5) * height;
-        if (sx < 34 || sx > width - 34 || sy < 134 || sy > height - 156) {
+        if (sx < 34 || sx > width - 34 || sy < 104 || sy > height - 156) {
           this.setItemVisible(item, false);
           continue;
         }

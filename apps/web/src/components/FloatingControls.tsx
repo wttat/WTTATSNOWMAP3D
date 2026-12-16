@@ -87,7 +87,7 @@ export function FloatingControls() {
     terrainLayerMode === 'satellite' && hasSatellite
       ? '实景'
       : terrainLayerMode === 'slope'
-        ? '山坡热力'
+        ? '坡度图'
         : '雪山';
 
   const currentCamLabel = CAMERA_CYCLE.find((c) => c.id === activeCameraPreset)?.label ?? '全景';
@@ -95,91 +95,97 @@ export function FloatingControls() {
   return (
     <>
       <aside className="floating-controls" aria-label="地图图层与视角控制">
-        <button
-          type="button"
-          className={`ctrl-btn ${trailColorMode === 'slope' ? 'is-accent' : ''}`}
-          onClick={() => setTrailColorMode(trailColorMode === 'difficulty' ? 'slope' : 'difficulty')}
-          title="切换雪道按难度或实时坡度着色"
-        >
-          <Flame size={18} />
-          <span>{trailColorMode === 'slope' ? '坡度' : '难度'}</span>
-        </button>
-
-        <button
-          type="button"
-          className={`ctrl-btn ${terrainLayerMode !== 'winter' ? 'is-accent' : ''}`}
-          onClick={handleCycleTerrainLayer}
-          title={hasSatellite ? '切换雪山 / 实景卫星 / 整山坡度热力底图' : '切换雪山 / 整山坡度热力底图'}
-        >
-          <Layers size={18} />
-          <span>{terrainLabel}</span>
-        </button>
-
-        <button
-          type="button"
-          className="ctrl-btn"
-          onClick={handleCycleCamera}
-          title="切换预设 3D 视角（全景 / 山顶 / 俯视）"
-        >
-          <Compass size={18} />
-          <span>{currentCamLabel}</span>
-        </button>
-
-        {resortData?.summary.nightSkiing && (
+        {/* WWDC GlassEffectContainer Group 1: Map Modes & Camera */}
+        <div className="lg-rail-capsule lg-surface">
           <button
             type="button"
-            className={`ctrl-btn ${nightMode ? 'is-night' : ''}`}
-            onClick={toggleNightMode}
-            title="切换夜场灯光氛围"
+            className={`ctrl-btn ${trailColorMode === 'slope' ? 'is-accent' : ''}`}
+            onClick={() => setTrailColorMode(trailColorMode === 'difficulty' ? 'slope' : 'difficulty')}
+            title="切换雪道按难度或实时坡度着色"
           >
-            {nightMode ? <Sun size={18} /> : <Moon size={18} />}
-            <span>夜场</span>
+            <Flame size={17} />
+            <span>{trailColorMode === 'slope' ? '坡度' : '难度'}</span>
           </button>
-        )}
 
-        <button
-          type="button"
-          className={`ctrl-btn ${showLabels ? 'is-on' : ''}`}
-          onClick={toggleShowLabels}
-          title="显示或隐藏雪道/缆车名称标签"
-        >
-          {showLabels ? <Eye size={18} /> : <EyeOff size={18} />}
-          <span>标注</span>
-        </button>
+          <button
+            type="button"
+            className={`ctrl-btn ${terrainLayerMode !== 'winter' ? 'is-accent' : ''}`}
+            onClick={handleCycleTerrainLayer}
+            title={hasSatellite ? '切换实景卫星 / 整山坡度热力 / 雪山底图' : '切换雪山 / 整山坡度热力底图'}
+          >
+            <Layers size={17} />
+            <span>{terrainLabel}</span>
+          </button>
 
-        <button
-          type="button"
-          className={`ctrl-btn ${gps.status === 'active' || gps.status === 'locating' ? 'is-accent' : ''}`}
-          onClick={handleToggleGps}
-          title="获取实时 GPS 位置并投影至 3D 雪场"
-        >
-          <LocateFixed size={18} />
-          <span>定位</span>
-        </button>
+          <button
+            type="button"
+            className="ctrl-btn"
+            onClick={handleCycleCamera}
+            title="切换预设 3D 视角（全景 / 山顶 / 俯视）"
+          >
+            <Compass size={17} />
+            <span>{currentCamLabel}</span>
+          </button>
 
-        <button
-          type="button"
-          className="ctrl-btn"
-          onClick={() => setDirectoryOpen(true)}
-          title="打开全部雪道与缆车列表"
-        >
-          <List size={18} />
-          <span>清单</span>
-        </button>
+          {resortData?.summary.nightSkiing && (
+            <button
+              type="button"
+              className={`ctrl-btn ${nightMode ? 'is-night' : ''}`}
+              onClick={toggleNightMode}
+              title="切换夜场灯光氛围"
+            >
+              {nightMode ? <Sun size={17} /> : <Moon size={17} />}
+              <span>夜场</span>
+            </button>
+          )}
+        </div>
 
-        <button
-          type="button"
-          className="ctrl-btn"
-          onClick={() => setInfoOpen(true)}
-          title="坡度图例、离线缓存与数据来源"
-        >
-          <Info size={18} />
-          <span>图例</span>
-        </button>
+        {/* WWDC GlassEffectContainer Group 2: Labels, GPS, Directory & Legend */}
+        <div className="lg-rail-capsule lg-surface">
+          <button
+            type="button"
+            className={`ctrl-btn ${showLabels ? 'is-on' : ''}`}
+            onClick={toggleShowLabels}
+            title="显示或隐藏雪道/缆车名称标签"
+          >
+            {showLabels ? <Eye size={17} /> : <EyeOff size={17} />}
+            <span>标注</span>
+          </button>
+
+          <button
+            type="button"
+            className={`ctrl-btn ${gps.status === 'active' || gps.status === 'locating' ? 'is-accent' : ''}`}
+            onClick={handleToggleGps}
+            title="获取雪道级 GPS 位置并投影至 3D 雪场"
+          >
+            <LocateFixed size={17} />
+            <span>定位</span>
+          </button>
+
+          <button
+            type="button"
+            className="ctrl-btn"
+            onClick={() => setDirectoryOpen(true)}
+            title="打开全部雪道与缆车列表"
+          >
+            <List size={17} />
+            <span>清单</span>
+          </button>
+
+          <button
+            type="button"
+            className="ctrl-btn"
+            onClick={() => setInfoOpen(true)}
+            title="坡度图例、离线缓存与数据来源"
+          >
+            <Info size={17} />
+            <span>图例</span>
+          </button>
+        </div>
       </aside>
 
       {gps.message && gps.status !== 'idle' && (
-        <div className={`gps-toast is-${gps.status}`}>
+        <div className={`gps-toast lg-surface-dark is-${gps.status}`}>
           <span>{gps.message}</span>
         </div>
       )}

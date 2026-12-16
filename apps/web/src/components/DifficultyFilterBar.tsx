@@ -28,7 +28,7 @@ export function DifficultyFilterBar() {
   }
 
   return (
-    <div className="filter-bar" role="group" aria-label="按雪道难度筛选">
+    <div className="filter-bar lg-surface" role="group" aria-label="按雪道难度筛选">
       {items.map((item) => {
         const active = difficultyFilter === item.id;
         return (

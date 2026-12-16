@@ -123,7 +123,7 @@ export function WeatherForecastDock() {
       <div className="wx-dock-collapsed">
         <button
           type="button"
-          className="wx-pill-toggle"
+          className="wx-pill-toggle lg-surface-dark"
           onClick={() => setCollapsed(false)}
           aria-label="展开未来7天天气预报"
         >
@@ -146,7 +146,7 @@ export function WeatherForecastDock() {
   }
 
   return (
-    <section className="wx-dock" aria-label={`${resortData.nameZh}未来一周天气预报`}>
+    <section className="wx-dock lg-surface-dark" aria-label={`${resortData.nameZh}未来一周天气预报`}>
       <div className="wx-header">
         <div className="wx-current-summary">
           {active ? (

@@ -15,6 +15,7 @@ export function App() {
   const error = useSkiMapStore((s) => s.error);
   const currentResortId = useSkiMapStore((s) => s.currentResortId);
   const resortData = useSkiMapStore((s) => s.resortData);
+  const nightMode = useSkiMapStore((s) => s.nightMode);
   const setManifest = useSkiMapStore((s) => s.setManifest);
   const setResortLoading = useSkiMapStore((s) => s.setResortLoading);
 
@@ -27,7 +28,7 @@ export function App() {
   }, [setManifest]);
 
   return (
-    <main className="app-shell">
+    <main className="app-shell" data-theme={nightMode ? 'night' : 'day'}>
       <SkiMapCanvas />
       <div className="top-hud-stack">
         <TopHeader />

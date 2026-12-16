@@ -25,7 +25,7 @@ export function DetailBottomSheet() {
   if (!selectedRun && !selectedLift) return null;
 
   return (
-    <section className="bottom-sheet" aria-label="雪道或缆车详情">
+    <section className="bottom-sheet lg-surface" aria-label="雪道或缆车详情">
       <div className="sheet-handle" />
 
       {selectedRun && (

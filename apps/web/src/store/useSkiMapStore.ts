@@ -68,7 +68,7 @@ export const useSkiMapStore = create<SkiMapState>((set) => ({
   error: null,
 
   trailColorMode: 'difficulty',
-  terrainLayerMode: 'winter',
+  terrainLayerMode: 'satellite',
   nightMode: false,
   animateLifts: true,
   showLabels: true,
