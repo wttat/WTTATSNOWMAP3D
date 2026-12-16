@@ -53,11 +53,11 @@
       "liftCount": 7,
       "aerialLiftCount": 6,
       "nightSkiing": true,
-      "bundleBytes": 3253231,
+      "bundleBytes": 3253811,
       "files": {
         "resort.json": {
-          "bytes": 201841,
-          "sha256": "736cca18d226fc91"
+          "bytes": 202421,
+          "sha256": "08b31fde6ba2bdb5"
         },
         "terrain.glb": {
           "bytes": 2145560,
@@ -127,11 +127,11 @@
       "liftCount": 9,
       "aerialLiftCount": 4,
       "nightSkiing": true,
-      "bundleBytes": 3029124,
+      "bundleBytes": 3029660,
       "files": {
         "resort.json": {
-          "bytes": 161064,
-          "sha256": "4b4fb8861b7ab6c7"
+          "bytes": 161600,
+          "sha256": "f1354ee520c2b72a"
         },
         "terrain.glb": {
           "bytes": 2145560,
@@ -164,11 +164,11 @@
       "liftCount": 7,
       "aerialLiftCount": 5,
       "nightSkiing": false,
-      "bundleBytes": 3230089,
+      "bundleBytes": 3230595,
       "files": {
         "resort.json": {
-          "bytes": 200181,
-          "sha256": "dc3f6a4514adfd9b"
+          "bytes": 200687,
+          "sha256": "01372d5571abfc86"
         },
         "terrain.glb": {
           "bytes": 2145564,
