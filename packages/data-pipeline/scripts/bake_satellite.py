@@ -26,10 +26,10 @@ SAT_CACHE_DIR = PIPELINE_DIR / "cache" / "esri_sat"
 OUT_ROOT = PIPELINE_DIR.parent.parent / "apps" / "web" / "public" / "resorts"
 
 ESRI_URL = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
-SAT_TEX_SIZE = 4096  # Max iOS Safari WebGL2 single-texture resolution (~0.9-2.4m/px; lazy-loaded on demand)
-MAX_Z17_TILES = 196  # Sub-meter Z17 (~0.9m/px) for compact resorts (<= ~4km)
-MAX_Z16_TILES = 700  # High-res Z16 (~1.6-1.8m/px) for medium & mega resorts
-MAX_WORKERS = 12
+SAT_TEX_SIZE = 4096  # Max iOS Safari WebGL2 single-texture resolution (~0.85-2.4m/px; lazy-loaded on demand)
+MAX_Z17_TILES = 650  # Sub-meter Z17 (~0.9m/px) for compact/medium resorts (<= ~5.3km, where 4096px < 1.35m/px)
+MAX_Z16_TILES = 700  # High-res Z16 (~1.6-1.8m/px) for large & mega resorts
+MAX_WORKERS = 16
 
 
 def fetch_sat_tile_raw(z: int, x: int, y: int) -> Path:
