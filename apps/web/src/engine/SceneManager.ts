@@ -48,6 +48,9 @@ export class SceneManager {
   private labelOverlay: LabelOverlayManager;
   private gpsGroup = new THREE.Group();
   private gpsPulseRing: THREE.Mesh;
+  private gpsHeadingCone: THREE.Mesh;
+  private readonly terrainRaycaster = new THREE.Raycaster();
+  private readonly downDir = new THREE.Vector3(0, -1, 0);
 
   private resort: ResortData | null = null;
   private currentFilter: DifficultyFilter = 'all';
@@ -130,7 +133,7 @@ export class SceneManager {
     this.scene.add(this.hemiLight, this.sunLight, this.fillLight);
     this.scene.add(this.terrainLayer.group, this.trailLayer.group, this.liftLayer.group);
 
-    // Live GPS glowing blue beacon
+    // Live GPS glowing blue beacon + compass heading wedge
     const dotGeo = new THREE.SphereGeometry(12, 16, 16);
     const dotMat = new THREE.MeshBasicMaterial({ color: 0x0ea5e9 });
     const dotMesh = new THREE.Mesh(dotGeo, dotMat);
@@ -143,7 +146,22 @@ export class SceneManager {
       opacity: 0.75,
     });
     this.gpsPulseRing = new THREE.Mesh(haloGeo, haloMat);
-    this.gpsGroup.add(dotMesh, this.gpsPulseRing);
+
+    // Translucent directional wedge pointing toward -Z (North = 0 deg)
+    const coneGeo = new THREE.CircleGeometry(68, 20, Math.PI / 2 - 0.42, 0.84);
+    coneGeo.rotateX(-Math.PI / 2);
+    const coneMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.36,
+      depthWrite: false,
+    });
+    this.gpsHeadingCone = new THREE.Mesh(coneGeo, coneMat);
+    this.gpsHeadingCone.position.y = 4;
+    this.gpsHeadingCone.visible = false;
+
+    this.gpsGroup.add(dotMesh, this.gpsPulseRing, this.gpsHeadingCone);
     this.gpsGroup.visible = false;
     this.scene.add(this.gpsGroup);
 
@@ -275,17 +293,44 @@ export class SceneManager {
     this.trailLayer.setProfileCursor(pos);
   }
 
-  public setGpsLocalPosition(pos: [number, number, number] | null): void {
+  public setGpsLocalPosition(
+    pos: [number, number, number] | null,
+    headingDeg?: number | null,
+    shouldFly = false
+  ): void {
     if (!pos) {
       this.gpsGroup.visible = false;
       return;
     }
+
+    // Raycast vertically onto terrain.glb so beacon sits accurately on the mountain surface
+    let snappedY = pos[1];
+    const terrainMesh = this.terrainLayer.getMesh();
+    if (terrainMesh) {
+      this.terrainRaycaster.set(new THREE.Vector3(pos[0], 6000, pos[2]), this.downDir);
+      const hits = this.terrainRaycaster.intersectObject(terrainMesh, false);
+      if (hits.length > 0) {
+        snappedY = hits[0].point.y + 8;
+      }
+    }
+
     this.gpsGroup.visible = true;
-    this.gpsGroup.position.set(pos[0], pos[1], pos[2]);
-    this.flyToPose({
-      position: [pos[0] + 450, pos[1] + 420, pos[2] + 520],
-      target: [pos[0], pos[1], pos[2]],
-    });
+    this.gpsGroup.position.set(pos[0], snappedY, pos[2]);
+
+    if (typeof headingDeg === 'number' && Number.isFinite(headingDeg)) {
+      this.gpsHeadingCone.visible = true;
+      // Compass 0° = North (-Z), clockwise positive => rotation.y = -headingRad
+      this.gpsHeadingCone.rotation.y = (-headingDeg * Math.PI) / 180;
+    } else {
+      this.gpsHeadingCone.visible = false;
+    }
+
+    if (shouldFly) {
+      this.flyToPose({
+        position: [pos[0] + 420, snappedY + 420, pos[2] + 520],
+        target: [pos[0], snappedY, pos[2]],
+      });
+    }
   }
 
   public flyToPreset(preset: CameraPreset): void {

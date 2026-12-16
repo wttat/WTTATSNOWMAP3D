@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 from typing import Any
 
+CURL_BIN = shutil.which("curl.exe") or shutil.which("curl") or "curl"
 CACHE_DIR = Path(__file__).resolve().parent.parent / "cache"
 OUT_FILE = CACHE_DIR / "chongli_openskidata.json"
 
@@ -65,7 +67,7 @@ def feature_in_bbox(geom: dict[str, Any], bbox: tuple[float, float, float, float
 
 def stream_filter_geojson(url: str, label: str, area_id_to_slug: dict[str, str] | None = None) -> list[dict[str, Any]]:
     print(f"[fetch] Streaming {label} from {url} ...", flush=True)
-    cmd = ["curl.exe", "-sSL", "--compressed", "--max-time", "240", url]
+    cmd = [CURL_BIN, "-sSL", "--compressed", "--max-time", "240", url]
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     assert proc.stdout is not None
 

@@ -161,8 +161,14 @@ export interface GpsPositionState {
   lng?: number;
   altitude?: number | null;
   accuracy?: number;
+  headingDeg?: number | null;
   localPos?: [number, number, number];
-  nearestRunName?: string;
+  matchedKind?: 'run' | 'lift' | 'nearby' | 'off_piste';
+  matchedId?: string;
+  matchedName?: string;
+  matchedSlopeDeg?: number;
+  distanceM?: number;
+  centerNonce?: number;
   message?: string;
 }
 

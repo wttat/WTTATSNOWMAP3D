@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import math
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -15,6 +16,7 @@ from PIL import Image
 
 from build_resorts import latlon_to_tile_float, utm50n_to_latlon_grid
 
+CURL_BIN = shutil.which("curl.exe") or shutil.which("curl") or "curl"
 PIPELINE_DIR = Path(__file__).resolve().parent.parent
 SAT_CACHE_DIR = PIPELINE_DIR / "cache" / "esri_sat"
 OUT_ROOT = PIPELINE_DIR.parent.parent / "apps" / "web" / "public" / "resorts"
@@ -31,7 +33,7 @@ def fetch_sat_tile(z: int, x: int, y: int) -> np.ndarray:
     if not tile_path.exists() or tile_path.stat().st_size < 1000:
         url = ESRI_URL.format(z=z, x=x, y=y)
         res = subprocess.run(
-            ["curl.exe", "-sSL", "--max-time", "25", "-o", str(tile_path), url],
+            [CURL_BIN, "-sSL", "--max-time", "25", "-o", str(tile_path), url],
             capture_output=True,
             text=True,
         )

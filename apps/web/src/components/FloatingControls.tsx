@@ -12,7 +12,10 @@ import {
   Sun,
 } from 'lucide-react';
 import { getResortAssetUrls } from '../bridge/assetLoader';
-import { startBrowserGeolocation } from '../bridge/geolocation';
+import {
+  requestCompassPermissionIfSupported,
+  startBrowserGeolocation,
+} from '../bridge/geolocation';
 import { useSkiMapStore } from '../store/useSkiMapStore';
 import type { CameraPreset, TerrainLayerMode } from '../types/resort';
 
@@ -62,6 +65,8 @@ export function FloatingControls() {
       setGps({ status: 'idle' });
       return;
     }
+    // Request iOS Safari compass permission synchronously within tap gesture
+    void requestCompassPermissionIfSupported();
     stopGeoRef.current?.();
     stopGeoRef.current = startBrowserGeolocation(resortData, (nextState) => {
       setGps(nextState);

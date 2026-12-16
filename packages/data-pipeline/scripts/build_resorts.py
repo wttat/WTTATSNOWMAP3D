@@ -20,6 +20,7 @@ import hashlib
 import json
 import math
 import re
+import shutil
 import struct
 import subprocess
 from pathlib import Path
@@ -29,6 +30,7 @@ import numpy as np
 import yaml
 from PIL import Image
 
+CURL_BIN = shutil.which("curl.exe") or shutil.which("curl") or "curl"
 PIPELINE_DIR = Path(__file__).resolve().parent.parent
 CACHE_DIR = PIPELINE_DIR / "cache"
 TILE_CACHE_DIR = CACHE_DIR / "terrarium" / "13"
@@ -152,7 +154,7 @@ def fetch_terrarium_tile(z: int, x: int, y: int) -> np.ndarray:
     if not tile_path.exists() or tile_path.stat().st_size < 1000:
         url = TERRARIUM_URL.format(z=z, x=x, y=y)
         res = subprocess.run(
-            ["curl.exe", "-sSL", "--max-time", "30", "-o", str(tile_path), url],
+            [CURL_BIN, "-sSL", "--max-time", "30", "-o", str(tile_path), url],
             capture_output=True,
             text=True,
         )

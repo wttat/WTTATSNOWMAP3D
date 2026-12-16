@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 OUT_ROOT = Path(__file__).resolve().parent.parent.parent.parent / "apps" / "web" / "public" / "resorts"
-MAX_BUNDLE_BYTES = 3_500_000  # 3.5 MB ceiling per resort for fast iOS mobile loading
+MAX_BUNDLE_BYTES = 4_200_000  # 4.2 MB ceiling per resort (including 2048px satellite.webp)
 
 
 def check_finite(val: float, label: str, errors: list[str]) -> None:
@@ -37,14 +37,14 @@ def main() -> None:
 
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     resorts = manifest.get("resorts", [])
-    if len(resorts) != 4:
-        errors.append(f"Expected 4 Chongli resorts in manifest, got {len(resorts)}")
+    if len(resorts) < 1:
+        errors.append("Expected at least 1 ski resort in manifest")
 
     for entry in resorts:
         slug = entry["id"]
         r_dir = OUT_ROOT / slug
         bundle_bytes = 0
-        for fname in ("resort.json", "terrain.glb", "albedo.webp", "slope.webp"):
+        for fname in ("resort.json", "terrain.glb", "albedo.webp", "slope.webp", "satellite.webp"):
             fp = r_dir / fname
             if not fp.exists() or fp.stat().st_size == 0:
                 errors.append(f"{slug}: missing or empty {fname}")

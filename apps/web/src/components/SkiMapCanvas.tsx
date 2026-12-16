@@ -132,9 +132,17 @@ export function SkiMapCanvas() {
     }
   }, [resortData, selectedRunId, profileCursorIndex]);
 
-  // Sync GPS beacon on 3D mountain
+  // Sync GPS beacon & compass cone on 3D mountain (only fly camera on initial lock or manual recenter)
   useEffect(() => {
-    managerRef.current?.setGpsLocalPosition(gps.status === 'active' && gps.localPos ? gps.localPos : null);
+    if (gps.status === 'active' && gps.localPos) {
+      managerRef.current?.setGpsLocalPosition(
+        gps.localPos,
+        gps.headingDeg,
+        Boolean(gps.centerNonce && gps.centerNonce > 0)
+      );
+    } else {
+      managerRef.current?.setGpsLocalPosition(null);
+    }
   }, [gps]);
 
   return (

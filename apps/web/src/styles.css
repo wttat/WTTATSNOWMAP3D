@@ -302,7 +302,7 @@ body,
 
 .gps-toast {
   position: absolute;
-  top: calc(env(safe-area-inset-top, 0px) + 124px);
+  top: calc(env(safe-area-inset-top, 0px) + 144px);
   left: 12px;
   z-index: 25;
   padding: 6px 12px;
@@ -310,7 +310,9 @@ body,
   background: var(--glass-bg);
   color: #f8fafc;
   font-size: 12px;
-  max-width: calc(100% - 80px);
+  font-weight: 600;
+  max-width: calc(100% - 76px);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.25);
 }
 
 .gps-toast.is-error {
