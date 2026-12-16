@@ -136,6 +136,39 @@
       }
     },
     {
+      "id": "xueruyi",
+      "nameZh": "雪如意滑雪场",
+      "nameEn": "Snow Ruyi Ski Resort",
+      "tagline": "冬奥国家跳台中心地标 · 456m落差 · 宽阔新锐雪道",
+      "minElevM": 1666,
+      "maxElevM": 2123,
+      "verticalDropM": 457,
+      "runCount": 29,
+      "totalRunLengthKm": 32.1,
+      "liftCount": 7,
+      "aerialLiftCount": 5,
+      "nightSkiing": false,
+      "bundleBytes": 2625515,
+      "files": {
+        "resort.json": {
+          "bytes": 200181,
+          "sha256": "dc3f6a4514adfd9b"
+        },
+        "terrain.glb": {
+          "bytes": 2145564,
+          "sha256": "c0e35850fe616698"
+        },
+        "albedo.webp": {
+          "bytes": 48274,
+          "sha256": "9668530faa5bc027"
+        },
+        "slope.webp": {
+          "bytes": 231496,
+          "sha256": "665068f7f33f752c"
+        }
+      }
+    },
+    {
       "id": "beidahu",
       "nameZh": "北大湖滑雪度假区",
       "nameEn": "Beidahu Ski Resort",
@@ -198,6 +231,39 @@
         "slope.webp": {
           "bytes": 169008,
           "sha256": "127913b96cbf597d"
+        }
+      }
+    },
+    {
+      "id": "changbaishan",
+      "nameZh": "长白山国际度假区",
+      "nameEn": "Changbaishan International Resort",
+      "tagline": "港湾式无风雪场 · 9条索道 · 长白山森林粉雪",
+      "minElevM": 843,
+      "maxElevM": 1208,
+      "verticalDropM": 365,
+      "runCount": 26,
+      "totalRunLengthKm": 20.6,
+      "liftCount": 9,
+      "aerialLiftCount": 6,
+      "nightSkiing": true,
+      "bundleBytes": 2475910,
+      "files": {
+        "resort.json": {
+          "bytes": 148756,
+          "sha256": "9c587e6a766f3398"
+        },
+        "terrain.glb": {
+          "bytes": 2145556,
+          "sha256": "fc9e18ac7aec0a56"
+        },
+        "albedo.webp": {
+          "bytes": 37264,
+          "sha256": "cfeaac81b8c4a9a9"
+        },
+        "slope.webp": {
+          "bytes": 144334,
+          "sha256": "cfd3bdb99728be1c"
         }
       }
     },
