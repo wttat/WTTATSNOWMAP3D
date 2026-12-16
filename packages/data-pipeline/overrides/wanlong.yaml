@@ -1,3 +1,9 @@
+# 非 OSM 官方覆写来源与核查日期：
+# 1. 索道座位数与 32 条雪道等级/名称：
+#    - 万龙滑雪场雪道及索道参数表（chonglihuaxue.cn/info.asp?id=170，发布日期 2026-10-11）
+#    - 万龙滑雪场雪道详情（chongliskiing.com/resorts/wanlong，核查日期 2026-12-16）
+# 2. 官方野雪道（飞龙/大奔头/翔龙/霜龙）、潜龙公园（娇龙道）与 10 条夜场开放雪道：
+#    - 万龙度假天堂官方公众号 2026-12-16 每日开放公告（经 ridgetide.cn/maps/wanlong 同步核查，2026-12-16）
 id: wanlong
 nameZh: 万龙度假天堂
 nameEn: Wanlong Paradise Resort
@@ -5,10 +11,10 @@ tagline: 高级道云集 · 粉雪天堂 · 最长雪季
 region: 河北张家口 · 崇礼
 verticalExaggeration: 1.22
 paddingM: 900
-nightSkiing: true
+nightSkiing: true  # 来源：万龙官方 2026-12-16 公告（夜场 18:30-21:30 开放 10 条雪道）
 cameraAzimuthDeg: 25
 cameraElevationDeg: 34
-liftNameOverrides:
+liftNameOverrides:  # 座位数来源：chonglihuaxue.cn/info.asp?id=170 (2026-10-11) & chongliskiing.com/resorts/wanlong (2026-12-16)
   "一索": { nameZh: "一索（金龙箱式）", nameEn: "Lift 1 Gondola", occupancy: 8 }
   "二索, Lifts 2": { nameZh: "二索（高速吊椅）", nameEn: "Lift 2 Chair", occupancy: 6 }
   "三索": { nameZh: "三索（初级吊椅）", nameEn: "Lift 3 Chair", occupancy: 4 }
@@ -19,8 +25,8 @@ liftNameOverrides:
 unnamedLiftLabels:
   gondola: "西区高速箱式缆车"
   chair_lift: "连接吊椅"
-  magic_carpet: "卧龙道魔毯"
-runOverrides:
+  magic_carpet: "卧龙道魔毯"  # 来源：万龙官方索道魔毯参数表 (2026-10-11)
+runOverrides:  # 难度/名称/野雪/公园/夜场来源：万龙官方参数表 (2026-10-11) & 万龙官方 2026-12-16 每日公告
   "1 长龙道, 1 Long Dragon": { difficulty: "easy", isLit: true }
   "5 卧龙道, 5 Sleeping Dragon": { difficulty: "easy", isLit: true }
   "6 玉龙道, 6 Jade Dragon": { isLit: true }
