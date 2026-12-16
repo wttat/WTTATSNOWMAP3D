@@ -4,6 +4,7 @@ against 3D trails and ski lifts."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import shutil
@@ -121,6 +122,27 @@ def bake_satellite_for_resort(slug: str) -> None:
     print(f"[sat:{slug}] Wrote {out_path} ({out_path.stat().st_size / 1024:.1f} KB)")
 
 
+def sync_manifest_satellite_sizes() -> None:
+    manifest_path = OUT_ROOT / "manifest.json"
+    if not manifest_path.exists():
+        return
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    for entry in manifest.get("resorts", []):
+        r_dir = OUT_ROOT / entry["id"]
+        sat_path = r_dir / "satellite.webp"
+        if sat_path.exists():
+            raw = sat_path.read_bytes()
+            files = entry.setdefault("files", {})
+            files["satellite.webp"] = {
+                "bytes": len(raw),
+                "sha256": hashlib.sha256(raw).hexdigest()[:16],
+            }
+            entry["bundleBytes"] = sum(
+                int(f["bytes"]) for f in files.values() if isinstance(f, dict) and "bytes" in f
+            )
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
 if __name__ == "__main__":
     if len(sys.argv) > 1:
         slugs = sys.argv[1:]
@@ -133,3 +155,4 @@ if __name__ == "__main__":
             slugs = ["wanlong"]
     for s in slugs:
         bake_satellite_for_resort(s)
+    sync_manifest_satellite_sizes()

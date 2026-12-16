@@ -4,6 +4,7 @@ import { getLiftMeta, matchesDifficultyFilter, slopeDegToHex, slopeDegToRgb255 }
 import { LiftLayer } from './LiftLayer';
 import { pickFeatureAtScreenPoint } from './PickingService';
 import { latLonToLocalScene, latLonToUtm } from './projection';
+import { TrailLayer } from './TrailLayer';
 import type { ResortData, SkiLift, SkiRun } from '../types/resort';
 
 describe('UTM 50N projection', () => {
@@ -170,5 +171,72 @@ describe('lift visual differentiation & distinct 3D models', () => {
 
     layer.dispose();
     expect(layer.group.children).toHaveLength(0);
+  });
+});
+
+describe('TrailLayer opaque default rendering', () => {
+  it('keeps main trail ribbons opaque when unselected and toggles transparency only when dimmed', () => {
+    const makeRun = (id: string): SkiRun => ({
+      id,
+      code: id,
+      nameZh: id,
+      nameEn: id,
+      difficulty: 'intermediate',
+      difficultyCn: '中级道',
+      isLit: false,
+      metrics: {
+        length3dM: 500,
+        horizLengthM: 480,
+        verticalDropM: 120,
+        maxElevM: 1900,
+        minElevM: 1780,
+        avgSlopeDeg: 14,
+        avgSlopePct: 25,
+        maxSlopeDeg: 18,
+        maxSlopePct: 32,
+      },
+      servedByLiftIds: [],
+      segments: [
+        {
+          difficulty: 'intermediate',
+          points: [
+            [0, 100, 0, 1900, 14, 0],
+            [0, 40, 200, 1780, 14, 210],
+          ],
+        },
+      ],
+      profile: [],
+    });
+
+    const trails = new TrailLayer();
+    trails.setRuns([makeRun('r1'), makeRun('r2')], 'difficulty');
+    trails.applyVisualState({
+      filter: 'all',
+      selectedRunId: null,
+      highlightedRunIds: new Set(),
+      nightMode: false,
+    });
+
+    const r1Group = trails.group.getObjectByName('run_r1') as THREE.Group;
+    const r2Group = trails.group.getObjectByName('run_r2') as THREE.Group;
+    const r1Main = r1Group.children[1] as THREE.Mesh;
+    const r2Main = r2Group.children[1] as THREE.Mesh;
+
+    // Default unselected state keeps main ribbons opaque for Early-Z GPU culling
+    expect((r1Main.material as THREE.MeshBasicMaterial).transparent).toBe(false);
+    expect((r2Main.material as THREE.MeshBasicMaterial).transparent).toBe(false);
+
+    // Selecting r1 keeps r1 opaque while switching dimmed r2 to transparent
+    trails.applyVisualState({
+      filter: 'all',
+      selectedRunId: 'r1',
+      highlightedRunIds: new Set(),
+      nightMode: false,
+    });
+    expect((r1Main.material as THREE.MeshBasicMaterial).transparent).toBe(false);
+    expect((r2Main.material as THREE.MeshBasicMaterial).transparent).toBe(true);
+    expect((r2Main.material as THREE.MeshBasicMaterial).opacity).toBeLessThan(0.5);
+
+    trails.dispose();
   });
 });

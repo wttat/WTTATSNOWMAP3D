@@ -176,8 +176,8 @@ export class TrailLayer {
 
         const mat = new THREE.MeshBasicMaterial({
           vertexColors: true,
-          transparent: true,
-          opacity: 0.96,
+          transparent: false,
+          opacity: 1.0,
           side: THREE.DoubleSide,
           polygonOffset: true,
           polygonOffsetFactor: -2,
@@ -234,7 +234,7 @@ export class TrailLayer {
       const litBoost = nightMode && bundle.run.isLit;
       if (isSelected) selectedRun = bundle.run;
 
-      let mainOpacity = 0.96;
+      let mainOpacity = 1.0;
       let borderOpacity = 0.65;
       let borderColor = 0xffffff;
       let scaleY = 1;
@@ -246,7 +246,7 @@ export class TrailLayer {
           borderColor = 0x38bdf8; // luminous sky highlight outline
           scaleY = 1.0;
         } else if (isHighlighted) {
-          mainOpacity = 0.98;
+          mainOpacity = 1.0;
           borderOpacity = 0.92;
           borderColor = 0xfef08a; // reachable runs from selected lift glow warm gold
         } else {

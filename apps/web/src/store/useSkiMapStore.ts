@@ -13,6 +13,7 @@ import type {
 interface SkiMapState {
   manifest: ManifestData | null;
   currentResortId: ResortId;
+  reloadNonce: number;
   resortData: ResortData | null;
   loading: boolean;
   error: string | null;
@@ -63,6 +64,7 @@ interface SkiMapState {
 export const useSkiMapStore = create<SkiMapState>((set) => ({
   manifest: null,
   currentResortId: 'wanlong',
+  reloadNonce: 0,
   resortData: null,
   loading: true,
   error: null,
@@ -88,8 +90,9 @@ export const useSkiMapStore = create<SkiMapState>((set) => ({
 
   setManifest: (manifest) => set({ manifest }),
   setResortLoading: (resortId) =>
-    set({
+    set((s) => ({
       currentResortId: resortId,
+      reloadNonce: s.reloadNonce + 1,
       loading: true,
       error: null,
       selectedRunId: null,
@@ -97,7 +100,8 @@ export const useSkiMapStore = create<SkiMapState>((set) => ({
       profileCursorIndex: null,
       difficultyFilter: 'all',
       nightMode: false,
-    }),
+      gps: { status: 'idle' },
+    })),
   setResortLoaded: (data) =>
     set({
       resortData: data,

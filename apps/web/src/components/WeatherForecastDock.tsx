@@ -54,6 +54,8 @@ export function WeatherForecastDock() {
   useEffect(() => {
     if (!resortData) return;
     let cancelled = false;
+    setWeather(null);
+    setSelectedDayIdx(null);
     setLoading(true);
     setError(null);
 

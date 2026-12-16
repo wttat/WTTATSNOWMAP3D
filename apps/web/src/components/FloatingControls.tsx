@@ -48,6 +48,7 @@ export function FloatingControls() {
   useEffect(() => {
     return () => {
       stopGeoRef.current?.();
+      stopGeoRef.current = null;
     };
   }, [resortData?.id]);
 

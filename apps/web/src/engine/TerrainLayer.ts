@@ -9,6 +9,7 @@ export class TerrainLayer {
   private winterTex: THREE.Texture | null = null;
   private slopeTex: THREE.Texture | null = null;
   private satelliteTex: THREE.Texture | null = null;
+  private loadToken = 0;
   private loader = new GLTFLoader();
   private texLoader = new THREE.TextureLoader();
 
@@ -22,8 +23,8 @@ export class TerrainLayer {
     slopeUrl: string,
     satelliteUrl: string | null,
     maxAnisotropy: number
-  ): Promise<void> {
-    this.dispose();
+  ): Promise<boolean> {
+    const token = ++this.loadToken;
 
     const [gltf, winterTex, slopeTex, satTex] = await Promise.all([
       this.loader.loadAsync(glbUrl),
@@ -31,6 +32,21 @@ export class TerrainLayer {
       this.texLoader.loadAsync(slopeUrl),
       satelliteUrl ? this.texLoader.loadAsync(satelliteUrl).catch(() => null) : Promise.resolve(null),
     ]);
+
+    // Guard against rapid resort switching race: discard superseded assets without mutating active scene
+    if (token !== this.loadToken) {
+      gltf.scene.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) {
+          (obj as THREE.Mesh).geometry?.dispose();
+        }
+      });
+      winterTex.dispose();
+      slopeTex.dispose();
+      satTex?.dispose();
+      return false;
+    }
+
+    this.clearCurrent();
 
     const aniso = Math.min(4, maxAnisotropy);
     for (const tex of [winterTex, slopeTex, satTex]) {
@@ -65,6 +81,7 @@ export class TerrainLayer {
     });
 
     this.group.add(gltf.scene);
+    return true;
   }
 
   public setMode(mode: TerrainLayerMode, nightMode: boolean): void {
@@ -86,7 +103,7 @@ export class TerrainLayer {
     this.material.needsUpdate = true;
   }
 
-  public dispose(): void {
+  private clearCurrent(): void {
     this.group.traverse((obj) => {
       if ((obj as THREE.Mesh).isMesh) {
         (obj as THREE.Mesh).geometry?.dispose();
@@ -102,6 +119,11 @@ export class TerrainLayer {
     this.winterTex = null;
     this.slopeTex = null;
     this.satelliteTex = null;
+  }
+
+  public dispose(): void {
+    this.loadToken++;
+    this.clearCurrent();
   }
 
   public getMesh(): THREE.Mesh | null {

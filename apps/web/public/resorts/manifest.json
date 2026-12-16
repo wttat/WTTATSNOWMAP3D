@@ -16,7 +16,7 @@
       "liftCount": 9,
       "aerialLiftCount": 8,
       "nightSkiing": false,
-      "bundleBytes": 2688824,
+      "bundleBytes": 3377538,
       "files": {
         "resort.json": {
           "bytes": 232766,
@@ -33,6 +33,10 @@
         "slope.webp": {
           "bytes": 253098,
           "sha256": "d832a99c9f44bc25"
+        },
+        "satellite.webp": {
+          "bytes": 688714,
+          "sha256": "8694db251817e813"
         }
       }
     },
@@ -49,7 +53,7 @@
       "liftCount": 7,
       "aerialLiftCount": 6,
       "nightSkiing": true,
-      "bundleBytes": 2627391,
+      "bundleBytes": 3253231,
       "files": {
         "resort.json": {
           "bytes": 201841,
@@ -66,6 +70,10 @@
         "slope.webp": {
           "bytes": 232728,
           "sha256": "dc1abd85f0421802"
+        },
+        "satellite.webp": {
+          "bytes": 625840,
+          "sha256": "6c9155b0bb31a1f5"
         }
       }
     },
@@ -82,7 +90,7 @@
       "liftCount": 10,
       "aerialLiftCount": 4,
       "nightSkiing": true,
-      "bundleBytes": 2546441,
+      "bundleBytes": 3049477,
       "files": {
         "resort.json": {
           "bytes": 137231,
@@ -99,6 +107,10 @@
         "slope.webp": {
           "bytes": 212006,
           "sha256": "78e8446f965585a7"
+        },
+        "satellite.webp": {
+          "bytes": 503036,
+          "sha256": "eb2313a0ef69c34e"
         }
       }
     },
@@ -115,7 +127,7 @@
       "liftCount": 9,
       "aerialLiftCount": 4,
       "nightSkiing": true,
-      "bundleBytes": 2547354,
+      "bundleBytes": 3029124,
       "files": {
         "resort.json": {
           "bytes": 161064,
@@ -132,6 +144,10 @@
         "slope.webp": {
           "bytes": 189834,
           "sha256": "7d2b7a9545665898"
+        },
+        "satellite.webp": {
+          "bytes": 481770,
+          "sha256": "d00dce3ce31eb6a5"
         }
       }
     },
@@ -148,7 +164,7 @@
       "liftCount": 7,
       "aerialLiftCount": 5,
       "nightSkiing": false,
-      "bundleBytes": 2625515,
+      "bundleBytes": 3230089,
       "files": {
         "resort.json": {
           "bytes": 200181,
@@ -165,6 +181,10 @@
         "slope.webp": {
           "bytes": 231496,
           "sha256": "665068f7f33f752c"
+        },
+        "satellite.webp": {
+          "bytes": 604574,
+          "sha256": "3c55e397717a777c"
         }
       }
     },
@@ -181,7 +201,7 @@
       "liftCount": 20,
       "aerialLiftCount": 16,
       "nightSkiing": true,
-      "bundleBytes": 2855458,
+      "bundleBytes": 3499906,
       "files": {
         "resort.json": {
           "bytes": 422232,
@@ -198,6 +218,10 @@
         "slope.webp": {
           "bytes": 231220,
           "sha256": "9ebf0bd70059b98c"
+        },
+        "satellite.webp": {
+          "bytes": 644448,
+          "sha256": "17593a4dbf5b51bf"
         }
       }
     },
@@ -214,7 +238,7 @@
       "liftCount": 15,
       "aerialLiftCount": 7,
       "nightSkiing": true,
-      "bundleBytes": 2613649,
+      "bundleBytes": 3012661,
       "files": {
         "resort.json": {
           "bytes": 260393,
@@ -231,6 +255,10 @@
         "slope.webp": {
           "bytes": 169008,
           "sha256": "127913b96cbf597d"
+        },
+        "satellite.webp": {
+          "bytes": 399012,
+          "sha256": "2c26f598ca75277c"
         }
       }
     },
@@ -247,7 +275,7 @@
       "liftCount": 9,
       "aerialLiftCount": 6,
       "nightSkiing": true,
-      "bundleBytes": 2475910,
+      "bundleBytes": 3088790,
       "files": {
         "resort.json": {
           "bytes": 148756,
@@ -264,6 +292,10 @@
         "slope.webp": {
           "bytes": 144334,
           "sha256": "cfd3bdb99728be1c"
+        },
+        "satellite.webp": {
+          "bytes": 612880,
+          "sha256": "0d476142220161a4"
         }
       }
     },
@@ -280,7 +312,7 @@
       "liftCount": 19,
       "aerialLiftCount": 16,
       "nightSkiing": false,
-      "bundleBytes": 3024474,
+      "bundleBytes": 3649750,
       "files": {
         "resort.json": {
           "bytes": 561208,
@@ -297,6 +329,10 @@
         "slope.webp": {
           "bytes": 237308,
           "sha256": "906b5b68d8ec8e59"
+        },
+        "satellite.webp": {
+          "bytes": 625276,
+          "sha256": "b48e22af78466d53"
         }
       }
     },
@@ -313,7 +349,7 @@
       "liftCount": 9,
       "aerialLiftCount": 8,
       "nightSkiing": false,
-      "bundleBytes": 2891764,
+      "bundleBytes": 4091658,
       "files": {
         "resort.json": {
           "bytes": 412540,
@@ -330,6 +366,10 @@
         "slope.webp": {
           "bytes": 270956,
           "sha256": "060d724b750d9e37"
+        },
+        "satellite.webp": {
+          "bytes": 1199894,
+          "sha256": "59aad18441a8f241"
         }
       }
     },
@@ -346,7 +386,7 @@
       "liftCount": 15,
       "aerialLiftCount": 9,
       "nightSkiing": true,
-      "bundleBytes": 2582628,
+      "bundleBytes": 3433538,
       "files": {
         "resort.json": {
           "bytes": 185816,
@@ -363,6 +403,10 @@
         "slope.webp": {
           "bytes": 202530,
           "sha256": "fcf49ade1a593779"
+        },
+        "satellite.webp": {
+          "bytes": 850910,
+          "sha256": "4201debc849ff8b4"
         }
       }
     },
@@ -379,7 +423,7 @@
       "liftCount": 8,
       "aerialLiftCount": 6,
       "nightSkiing": true,
-      "bundleBytes": 2616698,
+      "bundleBytes": 3302454,
       "files": {
         "resort.json": {
           "bytes": 120510,
@@ -396,6 +440,10 @@
         "slope.webp": {
           "bytes": 259694,
           "sha256": "cec48b776496dce2"
+        },
+        "satellite.webp": {
+          "bytes": 685756,
+          "sha256": "b5a393a5ca6defa4"
         }
       }
     }

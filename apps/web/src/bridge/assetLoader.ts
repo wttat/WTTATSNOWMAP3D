@@ -48,6 +48,7 @@ export async function isResortCachedOffline(resortId: ResortId): Promise<boolean
       cache.match(urls.json),
       cache.match(urls.glb),
       cache.match(urls.albedo),
+      cache.match(urls.satellite),
     ]);
     return checks.every(Boolean);
   } catch {

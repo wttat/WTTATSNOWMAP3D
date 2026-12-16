@@ -13,6 +13,7 @@ export function SkiMapCanvas() {
   const managerRef = useRef<SceneManager | null>(null);
 
   const currentResortId = useSkiMapStore((s) => s.currentResortId);
+  const reloadNonce = useSkiMapStore((s) => s.reloadNonce);
   const resortData = useSkiMapStore((s) => s.resortData);
   const trailColorMode = useSkiMapStore((s) => s.trailColorMode);
   const terrainLayerMode = useSkiMapStore((s) => s.terrainLayerMode);
@@ -53,7 +54,7 @@ export function SkiMapCanvas() {
     };
   }, [selectRun, selectLift, clearSelection]);
 
-  // Load resort bundle whenever currentResortId changes
+  // Load resort bundle whenever currentResortId changes or user retries loading
   useEffect(() => {
     let cancelled = false;
     const mgr = managerRef.current;
@@ -65,13 +66,13 @@ export function SkiMapCanvas() {
         if (cancelled) return;
         const urls = getResortAssetUrls(currentResortId);
         const state = useSkiMapStore.getState();
-        await mgr.loadResort(data, urls, {
+        const applied = await mgr.loadResort(data, urls, {
           trailColorMode: state.trailColorMode,
           terrainLayerMode: state.terrainLayerMode,
           nightMode: state.nightMode,
           animateLifts: state.animateLifts,
         });
-        if (cancelled) return;
+        if (cancelled || !applied) return;
         setResortLoaded(data);
         const cached = await isResortCachedOffline(currentResortId);
         if (!cancelled) markResortCached(currentResortId, cached);
@@ -85,7 +86,7 @@ export function SkiMapCanvas() {
     return () => {
       cancelled = true;
     };
-  }, [currentResortId, setResortLoaded, setResortError, markResortCached]);
+  }, [currentResortId, reloadNonce, setResortLoaded, setResortError, markResortCached]);
 
   // Sync render options without rebuilding scene
   useEffect(() => {

@@ -50,12 +50,15 @@ export class SceneManager {
   private gpsPulseRing: THREE.Mesh;
   private gpsHeadingCone: THREE.Mesh;
   private readonly terrainRaycaster = new THREE.Raycaster();
+  private readonly rayOrigin = new THREE.Vector3();
   private readonly downDir = new THREE.Vector3(0, -1, 0);
 
   private resort: ResortData | null = null;
+  private loadToken = 0;
   private currentFilter: DifficultyFilter = 'all';
   private selectedRunId: string | null = null;
   private selectedLiftId: string | null = null;
+  private terrainMode: TerrainLayerMode = 'satellite';
   private nightMode = false;
 
   private tween: CameraTween | null = null;
@@ -169,6 +172,7 @@ export class SceneManager {
     this.renderer.domElement.addEventListener('pointerdown', this.handlePointerDown);
     this.renderer.domElement.addEventListener('pointerup', this.handlePointerUp);
     this.renderer.domElement.addEventListener('webglcontextlost', this.handleContextLost);
+    this.renderer.domElement.addEventListener('webglcontextrestored', this.handleContextRestored);
     document.addEventListener('visibilitychange', this.handleVisibilityChange);
 
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
@@ -187,21 +191,23 @@ export class SceneManager {
       nightMode: boolean;
       animateLifts: boolean;
     }
-  ): Promise<void> {
-    this.resort = resort;
-    this.selectedRunId = null;
-    this.selectedLiftId = null;
-    this.currentFilter = 'all';
-    this.gpsGroup.visible = false;
+  ): Promise<boolean> {
+    const token = ++this.loadToken;
 
-    await this.terrainLayer.load(
+    const applied = await this.terrainLayer.load(
       urls.glb,
       urls.albedo,
       urls.slope,
       urls.satellite,
       this.renderer.capabilities.getMaxAnisotropy()
     );
-    if (this.disposed) return;
+    if (this.disposed || !applied || token !== this.loadToken) return false;
+
+    this.resort = resort;
+    this.selectedRunId = null;
+    this.selectedLiftId = null;
+    this.currentFilter = 'all';
+    this.gpsGroup.visible = false;
 
     this.trailLayer.setRuns(resort.runs, options.trailColorMode);
     this.liftLayer.setLifts(resort.lifts);
@@ -230,9 +236,11 @@ export class SceneManager {
       1,
       false
     );
+    return true;
   }
 
   public setEnvironment(terrainMode: TerrainLayerMode, nightMode: boolean): void {
+    this.terrainMode = terrainMode;
     this.nightMode = nightMode;
     this.terrainLayer.setMode(terrainMode, nightMode);
 
@@ -307,7 +315,8 @@ export class SceneManager {
     let snappedY = pos[1];
     const terrainMesh = this.terrainLayer.getMesh();
     if (terrainMesh) {
-      this.terrainRaycaster.set(new THREE.Vector3(pos[0], 6000, pos[2]), this.downDir);
+      this.rayOrigin.set(pos[0], 6000, pos[2]);
+      this.terrainRaycaster.set(this.rayOrigin, this.downDir);
       const hits = this.terrainRaycaster.intersectObject(terrainMesh, false);
       if (hits.length > 0) {
         snappedY = hits[0].point.y + 8;
@@ -470,6 +479,13 @@ export class SceneManager {
     this.paused = true;
   };
 
+  private handleContextRestored = () => {
+    if (this.disposed) return;
+    this.paused = false;
+    this.lastTime = performance.now();
+    this.setEnvironment(this.terrainMode, this.nightMode);
+  };
+
   private handleVisibilityChange = () => {
     this.paused = document.hidden;
     if (!this.paused) {
@@ -547,6 +563,7 @@ export class SceneManager {
     this.renderer.domElement.removeEventListener('pointerdown', this.handlePointerDown);
     this.renderer.domElement.removeEventListener('pointerup', this.handlePointerUp);
     this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLost);
+    this.renderer.domElement.removeEventListener('webglcontextrestored', this.handleContextRestored);
     document.removeEventListener('visibilitychange', this.handleVisibilityChange);
 
     this.labelOverlay.dispose();
