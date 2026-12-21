@@ -61,7 +61,7 @@ python3 packages/data-pipeline/scripts/validate_bundle.py
    - Add the new `<slug>` to `ALL_RESORT_SLUGS` in `build_resorts.py`.
 4. **Run pipeline**: Execute steps 1–4 above (pass `<slug>` to `build_resorts.py` and `bake_satellite.py` to build only the new resort while preserving existing entries in `manifest.json`).
 5. **Frontend registration (`apps/web/src/`)**:
-   - Add `<slug>` to `ResortId` union in `src/types/resort.ts`.
+   - Add `<slug>` to `RESORT_IDS` in `src/types/resort.ts` to register its type and allow it to be restored on startup.
    - Add the resort entry under its region group (or create a new region group) in `RESORT_REGIONS` inside `src/components/TopHeader.tsx`.
 6. **Verify & Deploy**:
    - Run `cd apps/web && npm run typecheck && npm test && npm run build`.

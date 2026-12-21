@@ -179,42 +179,53 @@ describe('lift visual differentiation & distinct 3D models', () => {
     layer.dispose();
     expect(layer.group.children).toHaveLength(0);
   });
+
+  it('renders a T-bar with a low surface station and no suspended carriers', () => {
+    const layer = new LiftLayer();
+    layer.setLifts([{ ...makeLift('t1', 't-bar'), pylons: [], cableDown: [] }]);
+
+    const station = layer.group.getObjectByName('lift_t1')?.children[0];
+    if (!station) throw new Error('T-bar bottom station not rendered');
+    expect(new THREE.Box3().setFromObject(station).max.y).toBeLessThan(5);
+    expect(layer.group.children.some((c) => c instanceof THREE.InstancedMesh)).toBe(false);
+    layer.dispose();
+  });
 });
 
 describe('TrailLayer opaque default rendering', () => {
-  it('keeps main trail ribbons opaque when unselected and toggles transparency only when dimmed', () => {
-    const makeRun = (id: string): SkiRun => ({
-      id,
-      code: id,
-      nameZh: id,
-      nameEn: id,
-      difficulty: 'intermediate',
-      difficultyCn: '中级道',
-      isLit: false,
-      metrics: {
-        length3dM: 500,
-        horizLengthM: 480,
-        verticalDropM: 120,
-        maxElevM: 1900,
-        minElevM: 1780,
-        avgSlopeDeg: 14,
-        avgSlopePct: 25,
-        maxSlopeDeg: 18,
-        maxSlopePct: 32,
+  const makeRun = (id: string): SkiRun => ({
+    id,
+    code: id,
+    nameZh: id,
+    nameEn: id,
+    difficulty: 'intermediate',
+    difficultyCn: '中级道',
+    isLit: false,
+    metrics: {
+      length3dM: 500,
+      horizLengthM: 480,
+      verticalDropM: 120,
+      maxElevM: 1900,
+      minElevM: 1780,
+      avgSlopeDeg: 14,
+      avgSlopePct: 25,
+      maxSlopeDeg: 18,
+      maxSlopePct: 32,
+    },
+    servedByLiftIds: [],
+    segments: [
+      {
+        difficulty: 'intermediate',
+        points: [
+          [0, 100, 0, 1900, 14, 0],
+          [0, 40, 200, 1780, 14, 210],
+        ],
       },
-      servedByLiftIds: [],
-      segments: [
-        {
-          difficulty: 'intermediate',
-          points: [
-            [0, 100, 0, 1900, 14, 0],
-            [0, 40, 200, 1780, 14, 210],
-          ],
-        },
-      ],
-      profile: [],
-    });
+    ],
+    profile: [],
+  });
 
+  it('keeps main trail ribbons opaque when unselected and toggles transparency only when dimmed', () => {
     const trails = new TrailLayer();
     trails.setRuns([makeRun('r1'), makeRun('r2')], 'difficulty');
     trails.applyVisualState({
@@ -248,6 +259,28 @@ describe('TrailLayer opaque default rendering', () => {
     expect((r1Main.material as THREE.MeshBasicMaterial).transparent).toBe(false);
     expect((r2Main.material as THREE.MeshBasicMaterial).transparent).toBe(true);
     expect((r2Main.material as THREE.MeshBasicMaterial).opacity).toBeLessThan(0.5);
+
+    trails.dispose();
+  });
+
+  it('keeps trail paint and its border near the same ground junction on a dense resort', () => {
+    const trails = new TrailLayer();
+    const runs = Array.from({ length: 577 }, (_, i) => makeRun(`r${String(i).padStart(3, '0')}`));
+    const terrainHeight = 120;
+    trails.setRuns(runs, 'slope', () => terrainHeight);
+
+    for (const id of ['r576', 'r000']) {
+      const [border, fill] = trails.group.getObjectByName(`run_${id}`)?.children ?? [];
+      if (!(border instanceof THREE.Mesh) || !(fill instanceof THREE.Mesh)) {
+        throw new Error(`Missing trail geometry for ${id}`);
+      }
+      const borderY = border.geometry.getAttribute('position').getY(1);
+      const fillY = fill.geometry.getAttribute('position').getY(1);
+      expect(borderY).toBeGreaterThan(terrainHeight);
+      expect(fillY - terrainHeight).toBeLessThan(6);
+      expect(fillY - borderY).toBeGreaterThan(0);
+      expect(fillY - borderY).toBeLessThan(1);
+    }
 
     trails.dispose();
   });

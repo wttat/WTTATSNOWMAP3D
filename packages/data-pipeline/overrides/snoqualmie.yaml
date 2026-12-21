@@ -1,0 +1,11 @@
+id: snoqualmie
+nameZh: 斯诺夸尔米滑雪场
+nameEn: The Summit at Snoqualmie
+tagline: 阿尔彭塔尔与三大雪区 · 山口夜滑
+region: 美国华盛顿州
+utmZone: 10
+timeZone: America/Los_Angeles
+satelliteSource: naip
+paddingM: 800
+verticalExaggeration: 1.18
+nightSkiing: true

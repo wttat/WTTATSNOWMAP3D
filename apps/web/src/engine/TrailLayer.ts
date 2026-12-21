@@ -254,6 +254,7 @@ export class TrailLayer {
       return oa !== ob ? oa - ob : a.id.localeCompare(b.id);
     });
 
+    const lastLayerIdx = Math.max(1, sortedRuns.length - 1);
     sortedRuns.forEach((run, layerIdx) => {
       const runGroup = new THREE.Group();
       runGroup.name = `run_${run.id}`;
@@ -266,10 +267,10 @@ export class TrailLayer {
         : 6.0;
       const borderHalfWidth = mainHalfWidth + 3.0;
 
-      // Distinct vertical lanes: all white under-borders sit cleanly beneath all colored ribbons,
-      // and each colored ribbon sits in its own 0.14m vertical lane so overlaps never Z-fight.
-      const borderYOffset = 2.4 + layerIdx * 0.03;
-      const mainYOffset = 5.0 + layerIdx * 0.14;
+      // Keep layer order without lifting paint away from the border or the trail junctions.
+      const layerOffset = (layerIdx / lastLayerIdx) * 0.4;
+      const borderYOffset = 4.0 + layerOffset;
+      const mainYOffset = borderYOffset + 0.6;
 
       const pattern: RibbonPattern =
         run.grooming === 'mogul'
@@ -422,6 +423,7 @@ export class TrailLayer {
         borderColor = litBoost ? 0xfde047 : 0x475569;
       }
 
+      const highlightOffset = isSelected ? 3.0 : isHighlighted ? 1.5 : 0;
       for (const r of bundle.ribbons) {
         const needsAlpha = mainOpacity < 0.99;
         if (r.material.transparent !== needsAlpha) {
@@ -430,13 +432,13 @@ export class TrailLayer {
         }
         r.material.opacity = mainOpacity;
         r.mesh.renderOrder = isSelected ? 8 : isHighlighted ? 6 : 3;
-        r.mesh.position.y = isSelected ? 3.0 : isHighlighted ? 1.5 : 0;
+        r.mesh.position.y = highlightOffset;
       }
       for (const b of bundle.borderMeshes) {
         b.material.opacity = borderOpacity;
         b.material.color.setHex(borderColor);
         b.mesh.renderOrder = isSelected ? 7 : isHighlighted ? 5 : 2;
-        b.mesh.position.y = isSelected ? 2.6 : isHighlighted ? 1.2 : 0;
+        b.mesh.position.y = highlightOffset;
         b.mesh.scale.set(1, scaleY, 1);
       }
     }

@@ -160,7 +160,7 @@ export function InfoModal() {
           <h4>数据许可与署名（ODbL）</h4>
           <p>
             {manifest?.attribution ??
-              'Data from OpenSkiData / OpenSkiMap.org, © OpenStreetMap contributors (ODbL), Skimap.org, Who\'s On First; Elevation via Mapterhorn (Copernicus GLO-30).'}{' '}
+              'Data from OpenSkiData / OpenSkiMap.org, © OpenStreetMap contributors (ODbL), Skimap.org, Who\'s On First; Elevation via Mapterhorn (Copernicus GLO-30). U.S. orthoimagery: USDA, USGS The National Map. Contains modified Copernicus Sentinel data 2026.'}{' '}
             Satellite imagery © Esri World Imagery. Weather forecast by Open-Meteo.com (CC BY 4.0).
           </p>
           {resortData?.widthAttribution && (

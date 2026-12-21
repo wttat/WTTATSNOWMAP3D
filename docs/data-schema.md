@@ -4,7 +4,7 @@
 
 ## 1. 坐标与高程约定
 
-- **投影基准**：WGS-84 经纬度投影至雪场所属 **UTM 分带**（如当前收录雪场位于 UTM Zone 50N / EPSG:32650），单位为米。
+- **投影基准**：WGS-84 经纬度投影至雪场所属 **UTM 分带**（如崇礼 UTM 50N / EPSG:32650、美国华盛顿州 UTM 10N / EPSG:32610），单位为米。
 - **局部右手坐标系（Three.js）**：
   - `x = easting - originE`（正东为 `+X`）
   - `z = -(northing - originN)`（正南为 `+Z`，使默认北方朝向 `-Z`）
@@ -30,6 +30,8 @@ public/resorts/
 
 - `id`: 稳定雪场标识（如 `wanlong`、`genting`、`thaiwoo`、`fulong` 等）
 - `nameZh` / `nameEn` / `tagline` / `region`
+- `timeZone`：可选 IANA 时区，用于 Open-Meteo 预报、日照模拟和当地时间。缺省为 `Asia/Shanghai`；华盛顿州使用 `America/Los_Angeles`，惠斯勒使用 `Etc/GMT+7` 表示当地全年 UTC-07:00。
+- `satelliteSource`：可选的离线影像源。缺省为 Esri；`naip` 使用 USGS The National Map 航片，`sentinel2` 使用 `satelliteScenes` 指定的公开 Sentinel-2 GeoTIFF，在雪场 UTM 网格上生成 `satellite.webp`。
 - `bounds`: `{ minElevM, maxElevM, verticalDropM, widthM, depthM, radiusM }`
 - `projection`: `{ utmZone: 50, originE, originN, baseElevM, verticalExaggeration, centerLat, centerLng }`
 - `cameras`: `{ overview, summit, topDown }` 预设相机位姿 `[x, y, z]` 与目标 `[tx, ty, tz]`
@@ -53,5 +55,7 @@ public/resorts/
 
 ## 4. 数据来源与 ODbL 署名规范
 
-所有雪道与缆车基础矢量来源于 OpenSkiData / OpenSkiMap（基于 OpenStreetMap），地形高程来源于 AWS Terrarium（融合 Copernicus/SRTM/ALOS 公开高程）。前端页面须保留以下署名：
-> Data from OpenSkiData / OpenSkiMap.org, © OpenStreetMap contributors (ODbL), Skimap.org, Who's On First, © Mapterhorn; Elevation tiles via AWS Terrain Tiles.
+雪道与缆车基础矢量来自 OpenSkiData / OpenSkiMap。华盛顿州只纳入已关联至目标雪场的雪道和升降设施；重叠关联（例如 Summit West 同时属于 Three Summits）只计一次，未关联的邻近野外雪道不算雪场雪道。`freeride`、`extreme` 映射至现有最高难度 `expert`，不降为中级道。
+
+地形高程优先使用 Mapterhorn Copernicus GLO-30，AWS Terrarium 作为回退。前端须保留数据署名：
+> Data from OpenSkiData / OpenSkiMap.org, © OpenStreetMap contributors (ODbL), Skimap.org, Who's On First. Elevation via Mapterhorn (Copernicus GLO-30), fallback AWS Terrain Tiles. Satellite imagery © Esri World Imagery. U.S. orthoimagery: USDA, USGS The National Map. Contains modified Copernicus Sentinel data 2026. Weather forecast by Open-Meteo.com (CC BY 4.0).

@@ -409,12 +409,12 @@ export class SceneManager {
     const { centerLat, centerLng } = this.resort.projection;
 
     if (!this.sunSchedule || this.sunScheduleDate !== dateIso) {
-      this.sunSchedule = computeDaySunSchedule(centerLat, centerLng, dateIso);
+      this.sunSchedule = computeDaySunSchedule(centerLat, centerLng, dateIso, this.resort.timeZone);
       this.sunScheduleDate = dateIso;
       this.sunLayer.setSchedule(this.sunSchedule, this.resort.bounds.radiusM);
     }
 
-    const solar = computeSolarPosition(centerLat, centerLng, dateIso, hour);
+    const solar = computeSolarPosition(centerLat, centerLng, dateIso, hour, this.resort.timeZone);
     const cloudFrac = cloudCoverPct !== null ? Math.max(0, Math.min(1, cloudCoverPct / 100)) : 0.2;
     const clearness = 1 - cloudFrac * 0.72; // Heavy overcast softens direct sunlight & shadows
 

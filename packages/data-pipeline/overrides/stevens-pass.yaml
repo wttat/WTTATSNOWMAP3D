@@ -1,0 +1,11 @@
+id: stevens-pass
+nameZh: 史蒂文斯山口滑雪场
+nameEn: Stevens Pass
+tagline: 喀斯喀特山口 · 双侧地形与夜滑
+region: 美国华盛顿州
+utmZone: 10
+timeZone: America/Los_Angeles
+satelliteSource: naip
+paddingM: 800
+verticalExaggeration: 1.18
+nightSkiing: true
