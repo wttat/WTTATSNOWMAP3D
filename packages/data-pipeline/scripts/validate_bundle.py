@@ -9,6 +9,8 @@ import struct
 import sys
 from pathlib import Path
 
+from resort_schema import SURFACE_LIFT_TYPES
+
 OUT_ROOT = Path(__file__).resolve().parent.parent.parent.parent / "apps" / "web" / "public" / "resorts"
 MAX_BUNDLE_BYTES = 9_500_000  # 9.5 MB ceiling per resort (accommodates 251x251 mega-resort GLB + lazy-loaded 4096px satellite.webp)
 
@@ -78,7 +80,10 @@ def main() -> None:
         for l in lifts:
             m = l["metrics"]
             check_finite(m["length3dM"], f"{slug}.{l['id']}.length3dM", errors)
-            if l["type"] not in ("magic_carpet", "platter", "rope_tow"):
+            if l["type"] in SURFACE_LIFT_TYPES:
+                if len(l.get("cableUp", [])) < 2:
+                    errors.append(f"{slug}.{l['id']}: surface lift missing uphill track")
+            else:
                 if not l.get("pylons"):
                     errors.append(f"{slug}.{l['id']}: aerial lift missing pylons")
                 if len(l.get("cableUp", [])) < 2 or len(l.get("cableDown", [])) < 2:

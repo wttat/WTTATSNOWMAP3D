@@ -1,6 +1,4 @@
-"""Bake high-res WGS-84 satellite imagery (Esri World Imagery) onto
-a resort's exact UTM terrain UV grid so real-world imagery aligns tightly
-against 3D trails and ski lifts."""
+"""Bake Esri, USGS NAIP, or Copernicus Sentinel-2 imagery onto the terrain's UTM grid."""
 
 from __future__ import annotations
 
@@ -13,6 +11,7 @@ import subprocess
 import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from pathlib import Path
 
 import numpy as np
@@ -22,45 +21,84 @@ from build_resorts import latlon_to_tile_float, utm_to_latlon_grid
 
 CURL_BIN = shutil.which("curl.exe") or shutil.which("curl") or "curl"
 PIPELINE_DIR = Path(__file__).resolve().parent.parent
-SAT_CACHE_DIR = PIPELINE_DIR / "cache" / "esri_sat"
 OUT_ROOT = PIPELINE_DIR.parent.parent / "apps" / "web" / "public" / "resorts"
 
-ESRI_URL = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+SAT_SOURCES = {
+    "esri": (
+        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+        PIPELINE_DIR / "cache" / "esri_sat",
+        17,
+    ),
+    "naip": (
+        "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}",
+        PIPELINE_DIR / "cache" / "naip_sat",
+        16,
+    ),
+}
 SAT_TEX_SIZE = 4096  # Max iOS Safari WebGL2 single-texture resolution (~0.85-2.4m/px; lazy-loaded on demand)
 MAX_Z17_TILES = 650  # Sub-meter Z17 (~0.9m/px) for compact/medium resorts (<= ~5.3km, where 4096px < 1.35m/px)
 MAX_Z16_TILES = 700  # High-res Z16 (~1.6-1.8m/px) for large & mega resorts
 MAX_WORKERS = 16
 
 
-def fetch_sat_tile_raw(z: int, x: int, y: int) -> Path:
-    z_dir = SAT_CACHE_DIR / str(z)
+def fetch_sat_tile_raw(source: str, z: int, x: int, y: int) -> Path:
+    url_template, cache_dir, _ = SAT_SOURCES[source]
+    z_dir = cache_dir / str(z)
     z_dir.mkdir(parents=True, exist_ok=True)
     tile_path = z_dir / f"{x}_{y}.jpg"
     if not tile_path.exists() or tile_path.stat().st_size < 1000:
-        url = ESRI_URL.format(z=z, x=x, y=y)
+        url = url_template.format(z=z, x=x, y=y)
         tmp_path = z_dir / f"{x}_{y}.{threading.get_ident()}.tmp"
         res = subprocess.run(
-            [CURL_BIN, "-sSL", "--max-time", "25", "-o", str(tmp_path), url],
+            [CURL_BIN, "-fsSL", "--retry", "2", "--retry-max-time", "30",
+             "--max-time", "25", "-o", str(tmp_path), url],
             capture_output=True,
             text=True,
         )
         if res.returncode != 0 or not tmp_path.exists():
-            raise RuntimeError(f"Failed downloading {url}: {res.stderr}")
+            tmp_path.unlink(missing_ok=True)
+            raise RuntimeError(f"Failed downloading {url}: {res.stderr.strip()}")
         os.replace(tmp_path, tile_path)
     return tile_path
 
 
-def fetch_sat_tile(z: int, x: int, y: int) -> np.ndarray:
-    tile_path = fetch_sat_tile_raw(z, x, y)
+def fetch_sat_tile(source: str, z: int, x: int, y: int) -> np.ndarray:
+    tile_path = fetch_sat_tile_raw(source, z, x, y)
     # Esri returns a ~2521-byte "Map data not yet available" stub when z exceeds local imagery coverage;
     # fall back cleanly to the parent tile quadrant at z-1 if detected.
-    if tile_path.stat().st_size <= 2650 and z > 15:
-        parent = fetch_sat_tile(z - 1, x // 2, y // 2)
+    if source == "esri" and tile_path.stat().st_size <= 2650 and z > 15:
+        parent = fetch_sat_tile(source, z - 1, x // 2, y // 2)
         qx = (x % 2) * 128
         qy = (y % 2) * 128
         sub = Image.fromarray(parent[qy : qy + 128, qx : qx + 128].astype(np.uint8), mode="RGB")
         return np.asarray(sub.resize((256, 256), Image.Resampling.BILINEAR), dtype=np.float32)
     return np.asarray(Image.open(tile_path).convert("RGB"), dtype=np.float32)
+
+
+def bake_sentinel2(
+    urls: list[str], utm_zone: int, bounds: tuple[float, float, float, float], out_path: Path
+) -> None:
+    import rasterio
+    from rasterio.enums import Resampling
+    from rasterio.merge import merge
+
+    left, bottom, right, top = bounds
+    dx = (right - left) / (SAT_TEX_SIZE - 1)
+    dy = (top - bottom) / (SAT_TEX_SIZE - 1)
+    bounds = (left - dx / 2, bottom - dy / 2, right + dx / 2, top + dy / 2)
+
+    # Read only the required windows of the public Cloud-Optimized GeoTIFFs.
+    with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", GDAL_HTTP_TIMEOUT="45"), ExitStack() as stack:
+        sources = [stack.enter_context(rasterio.open(url)) for url in urls]
+        if not sources or any(ds.count < 3 or ds.crs is None or ds.crs.to_epsg() != 32600 + utm_zone for ds in sources):
+            raise ValueError(f"Sentinel-2 scenes must be RGB in UTM {utm_zone}N")
+        rgb, _ = merge(
+            sources, bounds=bounds, res=(dx, dy), indexes=(1, 2, 3),
+            resampling=Resampling.bilinear, masked=True,
+        )
+    if rgb.shape != (3, SAT_TEX_SIZE, SAT_TEX_SIZE) or np.any(np.all(np.ma.getmaskarray(rgb), axis=0)):
+        raise ValueError("Sentinel-2 scenes do not cover the full terrain texture")
+    Image.fromarray(rgb.filled(0).transpose(1, 2, 0)).save(out_path, "WEBP", quality=80, method=4)
 
 
 def bake_satellite_for_resort(slug: str) -> None:
@@ -74,6 +112,19 @@ def bake_satellite_for_resort(slug: str) -> None:
     origin_n = float(proj["originN"])
     half_w = float(bounds["widthM"]) * 0.5
     half_d = float(bounds["depthM"]) * 0.5
+    out_path = resort_dir / "satellite.webp"
+    source = resort_json.get("satelliteSource", "esri")
+    if source == "sentinel2":
+        print(f"[sat:{slug}] Baking {SAT_TEX_SIZE}px from Sentinel-2 scenes in UTM {utm_zone}N...", flush=True)
+        bake_sentinel2(
+            resort_json["satelliteScenes"], utm_zone,
+            (origin_e - half_w, origin_n - half_d, origin_e + half_w, origin_n + half_d), out_path,
+        )
+        print(f"[sat:{slug}] Wrote {out_path} ({out_path.stat().st_size / 1024:.1f} KB)")
+        return
+    if source not in SAT_SOURCES:
+        raise ValueError(f"Unknown satellite source {source!r} for {slug}")
+    _, _, max_zoom = SAT_SOURCES[source]
 
     xs = np.linspace(-half_w, half_w, SAT_TEX_SIZE)
     zs = np.linspace(-half_d, half_d, SAT_TEX_SIZE)  # -half_d = North (UV v=0)
@@ -84,8 +135,10 @@ def bake_satellite_for_resort(slug: str) -> None:
     lat_grid, lon_grid = utm_to_latlon_grid(ee, nn, utm_zone)
 
     # Pick the sharpest zoom that fits cleanly within tile budget (Z17 -> Z16 -> Z15)
-    zoom = 17
+    zoom = max_zoom
     for candidate_z, max_tiles in ((17, MAX_Z17_TILES), (16, MAX_Z16_TILES), (15, 9999)):
+        if candidate_z > max_zoom:
+            continue
         xt_try, yt_try = latlon_to_tile_float(lat_grid, lon_grid, candidate_z)
         tx0, tx1 = int(math.floor(float(xt_try.min()))), int(math.floor(float(xt_try.max())))
         ty0, ty1 = int(math.floor(float(yt_try.min()))), int(math.floor(float(yt_try.max())))
@@ -97,7 +150,7 @@ def bake_satellite_for_resort(slug: str) -> None:
 
     n_tiles = (tx_max - tx_min + 1) * (ty_max - ty_min + 1)
     print(
-        f"[sat:{slug}] UTM {utm_zone}N · Baking {SAT_TEX_SIZE}px from {n_tiles} Esri Z{zoom} tiles "
+        f"[sat:{slug}] UTM {utm_zone}N · Baking {SAT_TEX_SIZE}px from {n_tiles} {source} Z{zoom} tiles "
         f"({tx_min}..{tx_max}, {ty_min}..{ty_max})...",
         flush=True,
     )
@@ -108,7 +161,7 @@ def bake_satellite_for_resort(slug: str) -> None:
 
     coords = [(tx, ty) for ty in range(ty_min, ty_max + 1) for tx in range(tx_min, tx_max + 1)]
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
-        results = list(pool.map(lambda c: (c[0], c[1], fetch_sat_tile(zoom, c[0], c[1])), coords))
+        results = list(pool.map(lambda c: (c[0], c[1], fetch_sat_tile(source, zoom, c[0], c[1])), coords))
     for tx, ty, tile in results:
         ox = (tx - tx_min) * 256
         oy = (ty - ty_min) * 256
@@ -131,7 +184,6 @@ def bake_satellite_for_resort(slug: str) -> None:
         + mosaic[y1, x1] * fx * fy
     )
 
-    out_path = resort_dir / "satellite.webp"
     Image.fromarray(np.clip(sampled, 0, 255).astype(np.uint8), mode="RGB").save(
         out_path, format="WEBP", quality=80, method=4
     )

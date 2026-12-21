@@ -1,3 +1,4 @@
+import { DEFAULT_RESORT_TIME_ZONE } from '../resortTime';
 import type { ResortData } from '../types/resort';
 
 export type WeatherIconKind = 'sun' | 'partly' | 'cloud' | 'fog' | 'snow' | 'rain';
@@ -250,7 +251,7 @@ export function parseElevationSnapshot(raw: OpenMeteoRaw, fallbackElevM: number)
 const CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes
 const memCache = new Map<string, ResortWeatherData>();
 
-function buildUrl(lat: number, lng: number, elevationM: number): string {
+function buildUrl(lat: number, lng: number, elevationM: number, timeZone: string): string {
   const params = new URLSearchParams({
     latitude: lat.toFixed(4),
     longitude: lng.toFixed(4),
@@ -259,17 +260,19 @@ function buildUrl(lat: number, lng: number, elevationM: number): string {
     hourly: 'weather_code,temperature_2m,apparent_temperature,snowfall,wind_speed_10m,wind_gusts_10m,wind_direction_10m,cloud_cover,direct_radiation,uv_index',
     daily: 'weather_code,temperature_2m_max,temperature_2m_min,snowfall_sum,wind_gusts_10m_max,wind_direction_10m_dominant,uv_index_max',
     forecast_days: '7',
-    timezone: 'Asia/Shanghai',
+    timezone: timeZone,
   });
   return `https://api.open-meteo.com/v1/forecast?${params.toString()}`;
 }
 
 export async function fetchResortWeather(resort: ResortData, forceRefresh = false): Promise<ResortWeatherData> {
-  const storageKey = `wttatsnowmap3d_weather_v5_${resort.id}`;
+  const timeZone = resort.timeZone ?? DEFAULT_RESORT_TIME_ZONE;
+  const cacheKey = `${resort.id}_${timeZone}`;
+  const storageKey = `wttatsnowmap3d_weather_v5_${cacheKey}`;
   const now = Date.now();
 
   if (!forceRefresh) {
-    const inMem = memCache.get(resort.id);
+    const inMem = memCache.get(cacheKey);
     if (inMem && now - inMem.fetchedAt < CACHE_TTL_MS) {
       return inMem;
     }
@@ -283,7 +286,7 @@ export async function fetchResortWeather(resort: ResortData, forceRefresh = fals
           parsed.summit?.daily?.length === 7 &&
           parsed.summit.daily[0]?.hours?.length > 0
         ) {
-          memCache.set(resort.id, parsed);
+          memCache.set(cacheKey, parsed);
           return parsed;
         }
       }
@@ -293,8 +296,8 @@ export async function fetchResortWeather(resort: ResortData, forceRefresh = fals
   }
 
   const { centerLat, centerLng } = resort.projection;
-  const summitUrl = buildUrl(centerLat, centerLng, resort.bounds.maxElevM);
-  const baseUrl = buildUrl(centerLat, centerLng, resort.bounds.minElevM);
+  const summitUrl = buildUrl(centerLat, centerLng, resort.bounds.maxElevM, timeZone);
+  const baseUrl = buildUrl(centerLat, centerLng, resort.bounds.minElevM, timeZone);
 
   const [resSummit, resBase] = await Promise.all([fetch(summitUrl), fetch(baseUrl)]);
   if (!resSummit.ok || !resBase.ok) {
@@ -313,7 +316,7 @@ export async function fetchResortWeather(resort: ResortData, forceRefresh = fals
     base: parseElevationSnapshot(rawBase, resort.bounds.minElevM),
   };
 
-  memCache.set(resort.id, weather);
+  memCache.set(cacheKey, weather);
   try {
     localStorage.setItem(storageKey, JSON.stringify(weather));
   } catch {

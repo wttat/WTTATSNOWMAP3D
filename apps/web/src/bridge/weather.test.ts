@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type { ResortData } from '../types/resort';
 import {
+  fetchResortWeather,
   formatDayLabel,
   formatUvMeta,
   kmhToBeaufort,
@@ -86,5 +88,38 @@ describe('Open-Meteo weather helpers', () => {
     expect(snap.daily[1].hours).toHaveLength(1);
     expect(snap.daily[1].hours[0].weatherText).toBe('大雪');
     expect(formatDayLabel('2026-12-18', 2).dateShort).toBe('12/18');
+  });
+
+  it('requests both elevations in the resort time zone and does not reuse forecasts from another zone', async () => {
+    const camera = { position: [1, 1, 1], target: [0, 0, 0] } satisfies ResortData['cameras']['overview'];
+    const resort: ResortData = {
+      id: 'snoqualmie',
+      nameZh: '斯诺夸尔米',
+      nameEn: 'The Summit at Snoqualmie',
+      tagline: '',
+      region: '华盛顿州',
+      version: 'test',
+      timeZone: 'America/Los_Angeles',
+      projection: { centerLat: 47.42, centerLng: -121.42, utmZone: 10, originE: 0, originN: 0, baseElevM: 0, verticalExaggeration: 1 },
+      bounds: { minElevM: 800, maxElevM: 1600, verticalDropM: 800, widthM: 1000, depthM: 1000, radiusM: 710 },
+      cameras: { overview: camera, summit: camera, topDown: camera },
+      summary: { runCount: 0, totalRunLengthKm: 0, liftCount: 0, aerialLiftCount: 0, nightSkiing: false, litRunCount: 0 },
+      runs: [],
+      lifts: [],
+    };
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({}));
+    try {
+      await fetchResortWeather(resort, true);
+      await fetchResortWeather({ ...resort, timeZone: undefined });
+      expect(fetchMock.mock.calls.map(([url]) => {
+        const params = new URL(String(url)).searchParams;
+        return [params.get('timezone'), params.get('elevation')];
+      })).toEqual([
+        ['America/Los_Angeles', '1600'], ['America/Los_Angeles', '800'],
+        ['Asia/Shanghai', '1600'], ['Asia/Shanghai', '800'],
+      ]);
+    } finally {
+      fetchMock.mockRestore();
+    }
   });
 });

@@ -11,8 +11,14 @@ import { pickFeatureAtScreenPoint } from './PickingService';
 import { latLonToLocalScene, latLonToUtm } from './projection';
 import { computeCompassRotationDeg } from './SceneManager';
 import { SpotLayer } from './SpotLayer';
+import { TerrainDrape, type TerrainHeightGrid } from './terrainDrape';
 import { TrailLayer } from './TrailLayer';
 import type { ResortData, SkiLift, SkiRun } from '../types/resort';
+
+const flatTrailGrid: TerrainHeightGrid = {
+  size: 2, minX: -300, maxX: 300, minZ: -300, maxZ: 300,
+  ys: new Float32Array([100, 100, 100, 100]),
+};
 
 describe('UTM 50N projection', () => {
   it('maps Wanlong center WGS-84 coordinates into Zone 50N meters consistently', () => {
@@ -73,7 +79,7 @@ describe('slope heatmap & filters', () => {
 });
 
 describe('wide-tolerance touch picking', () => {
-  it('picks a run within 24px touch tolerance and misses far taps', () => {
+  it('picks the draped centerline across a ridge rather than the original height samples', () => {
     const camera = new THREE.PerspectiveCamera(45, 1, 1, 5000);
     camera.position.set(0, 0, 500);
     camera.lookAt(0, 0, 0);
@@ -100,13 +106,24 @@ describe('wide-tolerance touch picking', () => {
       ],
     } as unknown as ResortData;
 
+    const terrain = new TerrainDrape({
+      size: 2, minX: -100, maxX: 100, minZ: -100, maxZ: 100,
+      ys: new Float32Array([0, 80, 80, 0]),
+    });
+    const path = terrain.projectLine(mockResort.runs[0].segments[0].points.map((p) => terrain.vertex(p[0], p[2], p[4])));
+    expect(path).toHaveLength(3);
+    expect(path[1]).toEqual([0, 80, 0]);
+    const paths = new Map([['test-run-1', [path]]]);
     const rect = { left: 0, top: 0, width: 400, height: 400 } as DOMRect;
-    const hit = pickFeatureAtScreenPoint(200, 210, rect, camera, mockResort, 'all', 24);
+    const ridge = new THREE.Vector3(...path[1]).project(camera);
+    const tapY = (1 - ridge.y) * 200 + 10;
+    const hit = pickFeatureAtScreenPoint(200, tapY, rect, camera, mockResort, 'all', paths);
     expect(hit?.kind).toBe('run');
     expect(hit?.id).toBe('test-run-1');
 
-    const miss = pickFeatureAtScreenPoint(20, 20, rect, camera, mockResort, 'all', 24);
+    const miss = pickFeatureAtScreenPoint(200, 200, rect, camera, mockResort, 'all', paths);
     expect(miss).toBeNull();
+    expect(pickFeatureAtScreenPoint(200, tapY, rect, camera, mockResort, 'advanced', paths)).toBeNull();
   });
 });
 
@@ -179,44 +196,55 @@ describe('lift visual differentiation & distinct 3D models', () => {
     layer.dispose();
     expect(layer.group.children).toHaveLength(0);
   });
+
+  it('renders a T-bar with a low surface station and no suspended carriers', () => {
+    const layer = new LiftLayer();
+    layer.setLifts([{ ...makeLift('t1', 't-bar'), pylons: [], cableDown: [] }]);
+
+    const station = layer.group.getObjectByName('lift_t1')?.children[0];
+    if (!station) throw new Error('T-bar bottom station not rendered');
+    expect(new THREE.Box3().setFromObject(station).max.y).toBeLessThan(5);
+    expect(layer.group.children.some((c) => c instanceof THREE.InstancedMesh)).toBe(false);
+    layer.dispose();
+  });
 });
 
 describe('TrailLayer opaque default rendering', () => {
-  it('keeps main trail ribbons opaque when unselected and toggles transparency only when dimmed', () => {
-    const makeRun = (id: string): SkiRun => ({
-      id,
-      code: id,
-      nameZh: id,
-      nameEn: id,
-      difficulty: 'intermediate',
-      difficultyCn: '中级道',
-      isLit: false,
-      metrics: {
-        length3dM: 500,
-        horizLengthM: 480,
-        verticalDropM: 120,
-        maxElevM: 1900,
-        minElevM: 1780,
-        avgSlopeDeg: 14,
-        avgSlopePct: 25,
-        maxSlopeDeg: 18,
-        maxSlopePct: 32,
+  const makeRun = (id: string): SkiRun => ({
+    id,
+    code: id,
+    nameZh: id,
+    nameEn: id,
+    difficulty: 'intermediate',
+    difficultyCn: '中级道',
+    isLit: false,
+    metrics: {
+      length3dM: 500,
+      horizLengthM: 480,
+      verticalDropM: 120,
+      maxElevM: 1900,
+      minElevM: 1780,
+      avgSlopeDeg: 14,
+      avgSlopePct: 25,
+      maxSlopeDeg: 18,
+      maxSlopePct: 32,
+    },
+    servedByLiftIds: [],
+    segments: [
+      {
+        difficulty: 'intermediate',
+        points: [
+          [0, 100, 0, 1900, 14, 0],
+          [0, 40, 200, 1780, 14, 210],
+        ],
       },
-      servedByLiftIds: [],
-      segments: [
-        {
-          difficulty: 'intermediate',
-          points: [
-            [0, 100, 0, 1900, 14, 0],
-            [0, 40, 200, 1780, 14, 210],
-          ],
-        },
-      ],
-      profile: [],
-    });
+    ],
+    profile: [],
+  });
 
+  it('highlights a trail using draw state without moving or dimming the selected mesh', () => {
     const trails = new TrailLayer();
-    trails.setRuns([makeRun('r1'), makeRun('r2')], 'difficulty');
+    trails.setRuns([makeRun('r1'), makeRun('r2')], 'difficulty', flatTrailGrid);
     trails.applyVisualState({
       filter: 'all',
       selectedRunId: null,
@@ -226,17 +254,12 @@ describe('TrailLayer opaque default rendering', () => {
 
     const r1Group = trails.group.getObjectByName('run_r1') as THREE.Group;
     const r2Group = trails.group.getObjectByName('run_r2') as THREE.Group;
-    const r1Main = r1Group.children[1] as THREE.Mesh;
-    const r2Main = r2Group.children[1] as THREE.Mesh;
+    const r1Main = r1Group.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial[]>;
+    const r2Main = r2Group.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial[]>;
 
-    // Default unselected state keeps main ribbons opaque for Early-Z GPU culling
-    expect((r1Main.material as THREE.MeshBasicMaterial).transparent).toBe(false);
-    expect((r2Main.material as THREE.MeshBasicMaterial).transparent).toBe(false);
-
-    // Distinct vertical lanes prevent coplanar Z-fighting at trail intersections
-    const y1 = r1Main.geometry.getAttribute('position').getY(1);
-    const y2 = r2Main.geometry.getAttribute('position').getY(1);
-    expect(Math.abs(y1 - y2)).toBeGreaterThan(0.05);
+    expect(r1Main.material[0].transparent).toBe(false);
+    expect(r2Main.material[0].transparent).toBe(false);
+    const position = r1Main.geometry.getAttribute('position');
 
     // Selecting r1 keeps r1 opaque while switching dimmed r2 to transparent
     trails.applyVisualState({
@@ -245,10 +268,66 @@ describe('TrailLayer opaque default rendering', () => {
       highlightedRunIds: new Set(),
       nightMode: false,
     });
-    expect((r1Main.material as THREE.MeshBasicMaterial).transparent).toBe(false);
-    expect((r2Main.material as THREE.MeshBasicMaterial).transparent).toBe(true);
-    expect((r2Main.material as THREE.MeshBasicMaterial).opacity).toBeLessThan(0.5);
+    expect(r1Main.material[0].transparent).toBe(false);
+    expect(r1Main.material[1].color.getHex()).toBe(0x38bdf8);
+    expect(r2Main.material[0].transparent).toBe(true);
+    expect(r2Main.material[0].opacity).toBeLessThan(0.5);
+    expect(r1Main.material[0].polygonOffsetUnits).toBeLessThan(r2Main.material[0].polygonOffsetUnits);
+    expect(r1Main.position.y).toBe(0);
+    expect(r1Main.geometry.getAttribute('position')).toBe(position);
 
+    trails.dispose();
+  });
+
+  it('shares the paint and border edge and keeps whole triangles on the terrain across ridges', () => {
+    const trails = new TrailLayer();
+    const run = makeRun('ridge');
+    run.segments[0].points = [
+      [18, 12, 24, 1900, 9, 0],
+      [100, 14, 90, 1780, 32, 110],
+    ];
+    const original = structuredClone(run);
+    trails.setRuns([run], 'slope', {
+      size: 3, minX: 0, maxX: 120, minZ: 0, maxZ: 120,
+      ys: new Float32Array([0, 0, 0, 0, 60, 0, 0, 0, 0]),
+    });
+    const group = trails.group.getObjectByName('run_ridge');
+    const mesh = group?.children[0];
+    if (!(mesh instanceof THREE.Mesh)) throw new Error('Draped trail mesh not found');
+    expect(group?.children).toHaveLength(1);
+    const pos = mesh.geometry.getAttribute('position');
+    const indices = mesh.geometry.getIndex();
+    if (!indices) throw new Error('Draped trail must have indexed geometry');
+    const [paint, border] = mesh.geometry.groups;
+    const paintVertices = new Set(indices.array.slice(paint.start, paint.start + paint.count));
+    const borderVertices = indices.array.slice(border.start, border.start + border.count);
+    expect(new Set([...borderVertices].filter((i) => paintVertices.has(i))).size).toBeGreaterThan(4);
+    const groundY = (x: number, z: number) =>
+      Math.max(0, 60 - Math.max(Math.abs(x - 60), Math.abs(z - 60), Math.abs(x + z - 120)));
+    for (let i = 0; i < indices.count; i += 3) {
+      const a = indices.getX(i);
+      const b = indices.getX(i + 1);
+      const c = indices.getX(i + 2);
+      const x = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3;
+      const y = (pos.getY(a) + pos.getY(b) + pos.getY(c)) / 3;
+      const z = (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3;
+      expect(y).toBeCloseTo(groundY(x, z), 3);
+    }
+    const centerline = trails.pickingPaths.get(run.id)?.[0] ?? [];
+    expect(centerline.length).toBeGreaterThan(4);
+    expect(centerline[0]).toEqual([18, 0, 24]);
+    expect(centerline.at(-1)).toEqual([100, 0, 90]);
+    for (let i = 1; i < centerline.length; i++) {
+      const [x0, y0, z0] = centerline[i - 1];
+      const [x1, y1, z1] = centerline[i];
+      expect((y0 + y1) / 2).toBeCloseTo(groundY((x0 + x1) / 2, (z0 + z1) / 2), 5);
+    }
+    const color = mesh.geometry.getAttribute('color');
+    const slopeColors = color.array;
+    trails.setColorMode('difficulty');
+    expect(mesh.geometry.getAttribute('color')).toBe(color);
+    expect(color.array).not.toEqual(slopeColors);
+    expect(run).toEqual(original);
     trails.dispose();
   });
 });
@@ -379,12 +458,13 @@ describe('grooming patterns, terrain parks, halfpipes & lift mid-stations', () =
         makeRun('mogul', { grooming: 'mogul' }),
         makeRun('park', { isPark: true }),
       ],
-      'difficulty'
+      'difficulty',
+      flatTrailGrid
     );
 
-    const solidMesh = (trails.group.getObjectByName('run_solid') as THREE.Group).children[1] as THREE.Mesh;
-    const bcMesh = (trails.group.getObjectByName('run_bc') as THREE.Group).children[1] as THREE.Mesh;
-    const mogulMesh = (trails.group.getObjectByName('run_mogul') as THREE.Group).children[1] as THREE.Mesh;
+    const solidMesh = (trails.group.getObjectByName('run_solid') as THREE.Group).children[0] as THREE.Mesh;
+    const bcMesh = (trails.group.getObjectByName('run_bc') as THREE.Group).children[0] as THREE.Mesh;
+    const mogulMesh = (trails.group.getObjectByName('run_mogul') as THREE.Group).children[0] as THREE.Mesh;
 
     const solidIdxCount = solidMesh.geometry.getIndex()!.count;
     const bcIdxCount = bcMesh.geometry.getIndex()!.count;

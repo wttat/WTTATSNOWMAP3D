@@ -30,7 +30,8 @@ export function SunControlBar() {
     return computeDaySunSchedule(
       resortData.projection.centerLat,
       resortData.projection.centerLng,
-      sunDateIso
+      sunDateIso,
+      resortData.timeZone
     );
   }, [resortData, sunDateIso]);
 
@@ -40,7 +41,8 @@ export function SunControlBar() {
       resortData.projection.centerLat,
       resortData.projection.centerLng,
       sunDateIso,
-      sunHour
+      sunHour,
+      resortData.timeZone
     );
   }, [resortData, sunDateIso, sunHour]);
 
@@ -201,7 +203,7 @@ export function SunControlBar() {
             if (sunPlaying) setSunPlaying(false);
             setSunHour(Number(e.target.value));
           }}
-          aria-label="调节太阳时间（北京时间）"
+          aria-label="调节太阳时间（雪场当地时间）"
         />
       </div>
 

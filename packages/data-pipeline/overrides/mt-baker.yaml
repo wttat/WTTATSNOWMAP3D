@@ -1,0 +1,11 @@
+id: mt-baker
+nameZh: 贝克山滑雪场
+nameEn: Mt. Baker Ski Area
+tagline: 北喀斯喀特 · 深雪与山脊地形
+region: 美国华盛顿州
+utmZone: 10
+timeZone: America/Los_Angeles
+satelliteSource: naip
+paddingM: 800
+verticalExaggeration: 1.18
+nightSkiing: false

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { getResortLocalTime, resortLocalTimeToUtcMs } from '../resortTime';
 import {
   computeDaySunSchedule,
   computeRunSunExposure,
@@ -26,6 +27,35 @@ describe('astronomical solar ephemeris across China ski regions', () => {
     expect(jikepulinSched.sunriseHour).toBeGreaterThan(9.0);
     expect(jikepulinSched.sunsetHour).toBeGreaterThan(17.5);
     expect(beidahuSched.arcDirs.length).toBe(37);
+  });
+
+  describe('Washington resort local solar time', () => {
+    const pacific = 'America/Los_Angeles';
+
+    it('places Crystal Mountain winter sunrise and sunset in local time and shifts sunrise for daylight saving', () => {
+      const lat = 46.933;
+      const lon = -121.487;
+      const winter = computeDaySunSchedule(lat, lon, '2026-12-21', pacific);
+      expect(winter.sunriseHour).toBeGreaterThan(7);
+      expect(winter.sunriseHour).toBeLessThan(8);
+      expect(winter.sunsetHour).toBeGreaterThan(16);
+      expect(winter.sunsetHour).toBeLessThan(17);
+      expect(computeSolarPosition(lat, lon, '2026-12-21', 12, pacific).isDaylight).toBe(true);
+
+      const march7 = computeDaySunSchedule(lat, lon, '2026-03-07', pacific);
+      const march8 = computeDaySunSchedule(lat, lon, '2026-03-08', pacific);
+      expect(march8.sunriseHour - march7.sunriseHour).toBeGreaterThan(0.9);
+      expect(march8.sunriseHour - march7.sunriseHour).toBeLessThan(1.05);
+    });
+
+    it('uses the resort calendar date and resolves missing or repeated hours on DST changes', () => {
+      expect(getResortLocalTime(new Date('2026-12-21T02:00:00Z'), pacific)).toEqual({
+        dateIso: '2026-12-20',
+        hour: 18,
+      });
+      expect(resortLocalTimeToUtcMs('2026-03-08', 2.5, pacific)).toBe(Date.parse('2026-03-08T10:30:00Z'));
+      expect(resortLocalTimeToUtcMs('2026-11-01', 1.5, pacific)).toBe(Date.parse('2026-11-01T08:30:00Z'));
+    });
   });
 
   it('formats fractional hours cleanly as HH:MM and generates flat-light warning under heavy clouds', () => {

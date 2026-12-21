@@ -3,6 +3,7 @@ import { Flame, Moon, Mountain, Ruler, Shield, Sun, TrendingDown, Users, X } fro
 import { sampleActiveTerrainHeight } from '../engine/activeTerrainSampler';
 import { DIFFICULTY_META, getLiftMeta, slopeDegToHex } from '../engine/colors';
 import { computeRunSunExposure, computeSolarPosition, formatHourHHMM } from '../engine/solar';
+import { getResortLocalTime } from '../resortTime';
 import { useSkiMapStore } from '../store/useSkiMapStore';
 import { LiftTypeIcon } from './LiftTypeIcon';
 import { ProfileChart } from './ProfileChart';
@@ -34,16 +35,17 @@ export function DetailBottomSheet() {
 
   const sunExposure = useMemo(() => {
     if (!resortData || !selectedRun) return null;
-    const now = new Date();
-    const nowHour = now.getHours() + now.getMinutes() / 60;
-    let effectiveHour = sunMode ? sunHour : nowHour;
+    const now = getResortLocalTime(new Date(), resortData.timeZone);
+    const dateIso = sunMode ? sunDateIso : now.dateIso;
+    let effectiveHour = sunMode ? sunHour : now.hour;
     let prefix = sunMode ? formatHourHHMM(effectiveHour) : '当前';
 
     let solar = computeSolarPosition(
       resortData.projection.centerLat,
       resortData.projection.centerLng,
-      sunDateIso,
-      effectiveHour
+      dateIso,
+      effectiveHour,
+      resortData.timeZone
     );
 
     // If checking at night while sun simulator is off, show midday reference so skiers can plan runs
@@ -53,8 +55,9 @@ export function DetailBottomSheet() {
       solar = computeSolarPosition(
         resortData.projection.centerLat,
         resortData.projection.centerLng,
-        sunDateIso,
-        effectiveHour
+        dateIso,
+        effectiveHour,
+        resortData.timeZone
       );
     }
 

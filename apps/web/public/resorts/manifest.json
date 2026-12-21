@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0.0",
-  "builtAt": "2026-12-16",
-  "attribution": "Data from OpenSkiData / OpenSkiMap.org, © OpenStreetMap contributors (ODbL), Skimap.org, Who's On First; Elevation via Mapterhorn (Copernicus GLO-30).",
+  "builtAt": "2026-12-21",
+  "attribution": "Data from OpenSkiData / OpenSkiMap.org, © OpenStreetMap contributors (ODbL), Skimap.org, Who's On First; Elevation via Mapterhorn (Copernicus GLO-30), fallback AWS Terrain Tiles. U.S. orthoimagery: USDA, USGS The National Map. Contains modified Copernicus Sentinel data 2026.",
   "resorts": [
     {
       "id": "wanlong",
@@ -481,6 +481,191 @@
         "satellite.webp": {
           "bytes": 2412926,
           "sha256": "3242399a7a5e82f5"
+        }
+      }
+    },
+    {
+      "id": "snoqualmie",
+      "nameZh": "斯诺夸尔米滑雪场",
+      "nameEn": "The Summit at Snoqualmie",
+      "tagline": "阿尔彭塔尔与三大雪区 · 山口夜滑",
+      "minElevM": 807,
+      "maxElevM": 1657,
+      "verticalDropM": 850,
+      "runCount": 124,
+      "totalRunLengthKm": 63.7,
+      "liftCount": 26,
+      "aerialLiftCount": 20,
+      "nightSkiing": true,
+      "bundleBytes": 8699062,
+      "files": {
+        "resort.json": {
+          "bytes": 516624,
+          "sha256": "a8bdac68a4a84395"
+        },
+        "terrain.glb": {
+          "bytes": 2843304,
+          "sha256": "677b7570182b0143"
+        },
+        "albedo.webp": {
+          "bytes": 94052,
+          "sha256": "427875c874418fae"
+        },
+        "slope.webp": {
+          "bytes": 278880,
+          "sha256": "0cb215285c3bae16"
+        },
+        "satellite.webp": {
+          "bytes": 4966202,
+          "sha256": "efae57e2c323cec7"
+        }
+      }
+    },
+    {
+      "id": "stevens-pass",
+      "nameZh": "史蒂文斯山口滑雪场",
+      "nameEn": "Stevens Pass",
+      "tagline": "喀斯喀特山口 · 双侧地形与夜滑",
+      "minElevM": 1166,
+      "maxElevM": 1733,
+      "verticalDropM": 567,
+      "runCount": 96,
+      "totalRunLengthKm": 43.6,
+      "liftCount": 14,
+      "aerialLiftCount": 10,
+      "nightSkiing": true,
+      "bundleBytes": 5647827,
+      "files": {
+        "resort.json": {
+          "bytes": 341237,
+          "sha256": "4149b9c866743cf7"
+        },
+        "terrain.glb": {
+          "bytes": 1693980,
+          "sha256": "4c012efcda359c12"
+        },
+        "albedo.webp": {
+          "bytes": 80278,
+          "sha256": "a5df7413cb050d96"
+        },
+        "slope.webp": {
+          "bytes": 232456,
+          "sha256": "a29f2246451b6231"
+        },
+        "satellite.webp": {
+          "bytes": 3299876,
+          "sha256": "11fc4944f35e7861"
+        }
+      }
+    },
+    {
+      "id": "crystal-mountain",
+      "nameZh": "水晶山滑雪场",
+      "nameEn": "Crystal Mountain",
+      "tagline": "雷尼尔山东侧 · 山顶观景缆车",
+      "minElevM": 1277,
+      "maxElevM": 2120,
+      "verticalDropM": 843,
+      "runCount": 131,
+      "totalRunLengthKm": 58.9,
+      "liftCount": 11,
+      "aerialLiftCount": 10,
+      "nightSkiing": false,
+      "bundleBytes": 7403685,
+      "files": {
+        "resort.json": {
+          "bytes": 439267,
+          "sha256": "4ed5c77fe45f6984"
+        },
+        "terrain.glb": {
+          "bytes": 2843292,
+          "sha256": "d5015b2593150bdf"
+        },
+        "albedo.webp": {
+          "bytes": 82842,
+          "sha256": "b8186148b0d352b8"
+        },
+        "slope.webp": {
+          "bytes": 238262,
+          "sha256": "a9079c7650a8040f"
+        },
+        "satellite.webp": {
+          "bytes": 3800022,
+          "sha256": "2b9b0390ddb2edcc"
+        }
+      }
+    },
+    {
+      "id": "mt-baker",
+      "nameZh": "贝克山滑雪场",
+      "nameEn": "Mt. Baker Ski Area",
+      "tagline": "北喀斯喀特 · 深雪与山脊地形",
+      "minElevM": 1107,
+      "maxElevM": 1553,
+      "verticalDropM": 446,
+      "runCount": 60,
+      "totalRunLengthKm": 32.2,
+      "liftCount": 10,
+      "aerialLiftCount": 8,
+      "nightSkiing": false,
+      "bundleBytes": 5238536,
+      "files": {
+        "resort.json": {
+          "bytes": 255354,
+          "sha256": "8bb08f2653a2346d"
+        },
+        "terrain.glb": {
+          "bytes": 1693980,
+          "sha256": "a3c94fa99563caf9"
+        },
+        "albedo.webp": {
+          "bytes": 88478,
+          "sha256": "3e4312a3bff01645"
+        },
+        "slope.webp": {
+          "bytes": 267014,
+          "sha256": "fbc6baab0ad4724f"
+        },
+        "satellite.webp": {
+          "bytes": 2933710,
+          "sha256": "05e3282d23f8753c"
+        }
+      }
+    },
+    {
+      "id": "whistler-blackcomb",
+      "nameZh": "惠斯勒黑梳山",
+      "nameEn": "Whistler Blackcomb",
+      "tagline": "惠斯勒与黑梳两座山 · PEAK 2 PEAK 跨谷缆车",
+      "minElevM": 653,
+      "maxElevM": 2349,
+      "verticalDropM": 1696,
+      "runCount": 577,
+      "totalRunLengthKm": 354.7,
+      "liftCount": 35,
+      "aerialLiftCount": 25,
+      "nightSkiing": false,
+      "bundleBytes": 6566008,
+      "files": {
+        "resort.json": {
+          "bytes": 2522214,
+          "sha256": "9fd11543118eb75d"
+        },
+        "terrain.glb": {
+          "bytes": 2843300,
+          "sha256": "c6d49bc106ebfaf3"
+        },
+        "albedo.webp": {
+          "bytes": 74412,
+          "sha256": "e6be189a40fdb9cb"
+        },
+        "slope.webp": {
+          "bytes": 248994,
+          "sha256": "62726fffc3feb070"
+        },
+        "satellite.webp": {
+          "bytes": 877088,
+          "sha256": "2d523cc092c09e8d"
         }
       }
     }

@@ -39,7 +39,7 @@ jobs:
             python3 packages/data-pipeline/scripts/build_resorts.py
           fi
 
-      - name: Bake Esri World Imagery WGS-84 satellite textures
+      - name: Bake source imagery as UTM-aligned textures
         run: |
           if [ -n "${{ inputs.resorts }}" ]; then
             python3 packages/data-pipeline/scripts/bake_satellite.py ${{ inputs.resorts }}

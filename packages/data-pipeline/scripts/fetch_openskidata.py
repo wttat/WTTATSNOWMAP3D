@@ -36,6 +36,19 @@ TARGET_RESORTS: dict[str, list[str]] = {
     "koktokay": ["Koktokay Ski Resort", "可可托海滑雪场", "可可托海国际滑雪"],
     "jiangjunshan": ["将军山滑雪场", "将军山国际滑雪", "Jiangjunshan"],
     "silkroad": ["丝绸之路滑雪场", "丝绸之路国际", "Silk Road Ski Resort"],
+    # Washington (UTM 10N)
+    "snoqualmie": [
+        "Three Summits", "The Summit at Snoqualmie", "Alpental",
+        "Summit West", "Summit Central", "Summit East",
+    ],
+    "stevens-pass": ["Stevens Pass"],
+    "crystal-mountain": ["Crystal Mountain"],
+    "mt-baker": ["Mt Baker", "Mt. Baker", "Mount Baker"],
+    # British Columbia (UTM 10N)
+    "whistler-blackcomb": [
+        "Whistler Blackcomb", "Whistler-Blackcomb", "Whistler - Blackcomb",
+        "Whistler Mountain", "Blackcomb Mountain",
+    ],
 }
 
 ENDPOINTS = {
@@ -60,11 +73,16 @@ RESORT_BBOXES: dict[str, tuple[float, float, float, float]] = {
     "koktokay": (89.80, 47.00, 90.30, 47.35),
     "jiangjunshan": (87.95, 47.70, 88.35, 47.98),
     "silkroad": (87.25, 43.32, 87.60, 43.58),
+    "snoqualmie": (-121.455, 47.373, -121.386, 47.456),
+    "stevens-pass": (-121.120, 47.716, -121.058, 47.754),
+    "crystal-mountain": (-121.519, 46.900, -121.456, 46.965),
+    "mt-baker": (-121.696, 48.838, -121.636, 48.873),
+    "whistler-blackcomb": (-123.020, 50.035, -122.840, 50.139),
 }
 
-# All features in China carry Who's On First ISO country code "CN"; avoiding bare
-# numeric prefixes like "87." / "89." prevents json.loads() on ~400k non-CN elevations.
-PREFILTER_BYTES = (b'"CN"',)
+# Who's On First country codes narrow the stream before JSON parsing.
+PREFILTER_BYTES = (b'"CN"', b'"US"', b'"CA"')
+REQUIRE_AREA_LINK = {"snoqualmie", "stevens-pass", "crystal-mountain", "mt-baker", "whistler-blackcomb"}
 
 
 def match_resort_from_text(text: str, candidate_slugs: list[str] | None = None) -> str | None:
@@ -105,7 +123,7 @@ def matching_bbox_slugs(geom: dict[str, Any]) -> list[str]:
 
 def stream_filter_geojson(url: str, label: str, area_id_to_slug: dict[str, str] | None = None) -> list[dict[str, Any]]:
     print(f"[fetch] Streaming {label} from {url} ...", flush=True)
-    cmd = [CURL_BIN, "-sSL", "--compressed", "--max-time", "300", url]
+    cmd = [CURL_BIN, "-fsSL", "--compressed", "--max-time", "300", url]
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     assert proc.stdout is not None
 
@@ -144,8 +162,11 @@ def stream_filter_geojson(url: str, label: str, area_id_to_slug: dict[str, str] 
                 slug = match_resort_from_text(str(sa_props.get("name") or ""), bbox_slugs)
                 if slug:
                     break
-            # Fallback: if only one configured resort exists in this bbox and the feature has no skiAreas linkage
-            if slug is None and len(bbox_slugs) == 1 and not (props.get("skiAreas") or []):
+            # Proximity alone would incorrectly count nearby backcountry pistes.
+            if (
+                slug is None and len(bbox_slugs) == 1 and not props.get("skiAreas")
+                and (label == "spots" or bbox_slugs[0] not in REQUIRE_AREA_LINK)
+            ):
                 slug = bbox_slugs[0]
 
         if slug:

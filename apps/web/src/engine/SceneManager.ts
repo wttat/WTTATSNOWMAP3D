@@ -284,6 +284,7 @@ export class SceneManager {
       onFileProgress
     );
     if (this.disposed || !applied || token !== this.loadToken) return false;
+    const trailHeightGrid = this.terrainLayer.trailHeightGrid;
 
     onBuildStage?.('构建 3D 雪道与缆车模型…');
 
@@ -303,7 +304,7 @@ export class SceneManager {
     setActiveTerrainSampler(sampler);
 
     this.gladeLayer.setGlades(resort.gladeZones, sampler);
-    this.trailLayer.setRuns(resort.runs, options.trailColorMode, sampler);
+    this.trailLayer.setRuns(resort.runs, options.trailColorMode, trailHeightGrid);
     this.liftLayer.setLifts(resort.lifts);
     this.liftLayer.setAnimate(options.animateLifts);
     this.spotLayer.setSpots(resort.spots, sampler);
@@ -409,12 +410,12 @@ export class SceneManager {
     const { centerLat, centerLng } = this.resort.projection;
 
     if (!this.sunSchedule || this.sunScheduleDate !== dateIso) {
-      this.sunSchedule = computeDaySunSchedule(centerLat, centerLng, dateIso);
+      this.sunSchedule = computeDaySunSchedule(centerLat, centerLng, dateIso, this.resort.timeZone);
       this.sunScheduleDate = dateIso;
       this.sunLayer.setSchedule(this.sunSchedule, this.resort.bounds.radiusM);
     }
 
-    const solar = computeSolarPosition(centerLat, centerLng, dateIso, hour);
+    const solar = computeSolarPosition(centerLat, centerLng, dateIso, hour, this.resort.timeZone);
     const cloudFrac = cloudCoverPct !== null ? Math.max(0, Math.min(1, cloudCoverPct / 100)) : 0.2;
     const clearness = 1 - cloudFrac * 0.72; // Heavy overcast softens direct sunlight & shadows
 
@@ -898,7 +899,7 @@ export class SceneManager {
       this.camera,
       this.resort,
       this.currentFilter,
-      24
+      this.trailLayer.pickingPaths
     );
 
     if (!hit) {

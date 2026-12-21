@@ -1,0 +1,11 @@
+id: crystal-mountain
+nameZh: 水晶山滑雪场
+nameEn: Crystal Mountain
+tagline: 雷尼尔山东侧 · 山顶观景缆车
+region: 美国华盛顿州
+utmZone: 10
+timeZone: America/Los_Angeles
+satelliteSource: naip
+paddingM: 850
+verticalExaggeration: 1.18
+nightSkiing: false

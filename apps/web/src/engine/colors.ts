@@ -25,7 +25,16 @@ export const LIFT_TYPE_META: Record<string, LiftTypeMeta> = {
   magic_carpet: { label: '魔毯', short: '魔毯', hex: '#8b5cf6', badgeBg: '#7c3aed' },
 };
 
+const SURFACE_TOW_TYPES = new Set(['platter', 'rope_tow', 't-bar', 'j-bar', 'drag_lift']);
+
+export function isSurfaceLiftType(type: LiftType): boolean {
+  return type === 'magic_carpet' || SURFACE_TOW_TYPES.has(type);
+}
+
 export function getLiftMeta(type: LiftType): LiftTypeMeta {
+  if (SURFACE_TOW_TYPES.has(type)) {
+    return { label: '地面拖牵', short: '拖牵', hex: '#8b5cf6', badgeBg: '#7c3aed' };
+  }
   return LIFT_TYPE_META[type] ?? { label: '索道', short: '索道', hex: '#f59e0b', badgeBg: '#d97706' };
 }
 

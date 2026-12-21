@@ -1,0 +1,26 @@
+id: whistler-blackcomb
+nameZh: 惠斯勒黑梳山
+nameEn: Whistler Blackcomb
+tagline: 惠斯勒与黑梳两座山 · PEAK 2 PEAK 跨谷缆车
+region: 加拿大不列颠哥伦比亚省
+utmZone: 10
+# B.C. uses UTC-07:00 year-round from March 2026.
+timeZone: Etc/GMT+7
+satelliteSource: sentinel2
+satelliteScenes:
+  - https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/10/U/EA/2026/9/S2C_10UEA_20260916_0_L2A/TCI.tif
+  - https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/10/U/DA/2026/9/S2C_10UDA_20260916_0_L2A/TCI.tif
+paddingM: 800
+verticalExaggeration: 1.18
+nightSkiing: false
+liftNameOverrides:
+  Peak 2 Peak Gondola:
+    nameZh: PEAK 2 PEAK 跨谷缆车
+    pylons:
+      - [-122.9443411, 50.0704594]
+      - [-122.9366384, 50.0748416]
+      - [-122.9051291, 50.0929889]
+      - [-122.9021218, 50.0946935]
+  7th Heaven Express:
+    nameZh: 七重天高速吊椅
+    nameEn: 7th Heaven Express

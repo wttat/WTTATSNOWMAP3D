@@ -1,17 +1,29 @@
-export type ResortId =
-  | 'wanlong'
-  | 'genting'
-  | 'thaiwoo'
-  | 'fulong'
-  | 'xueruyi'
-  | 'jinshanling'
-  | 'beidahu'
-  | 'songhuahu'
-  | 'changbaishan'
-  | 'jikepulin'
-  | 'koktokay'
-  | 'jiangjunshan'
-  | 'silkroad';
+const RESORT_IDS = [
+  'wanlong',
+  'genting',
+  'thaiwoo',
+  'fulong',
+  'xueruyi',
+  'jinshanling',
+  'beidahu',
+  'songhuahu',
+  'changbaishan',
+  'jikepulin',
+  'koktokay',
+  'jiangjunshan',
+  'silkroad',
+  'snoqualmie',
+  'stevens-pass',
+  'crystal-mountain',
+  'mt-baker',
+  'whistler-blackcomb',
+] as const;
+
+export type ResortId = (typeof RESORT_IDS)[number];
+
+export function isResortId(value: unknown): value is ResortId {
+  return RESORT_IDS.some((id) => id === value);
+}
 
 export type DifficultyLevel = 'novice' | 'easy' | 'intermediate' | 'advanced' | 'expert';
 
@@ -192,6 +204,7 @@ export interface ResortData {
   nameEn: string;
   tagline: string;
   region: string;
+  timeZone?: string;
   spots?: ResortSpot[];
   gladeZones?: GladeZone[];
   version: string;

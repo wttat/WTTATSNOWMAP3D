@@ -19,6 +19,7 @@ import {
   type ResortWeatherData,
   type WeatherIconKind,
 } from '../bridge/weather';
+import { getResortLocalTime } from '../resortTime';
 import { useSkiMapStore } from '../store/useSkiMapStore';
 
 function WeatherGlyph({ icon, size = 16 }: { icon: WeatherIconKind; size?: number }) {
@@ -103,7 +104,7 @@ export function WeatherForecastDock() {
     : 0;
   const selectedDay =
     active && selectedDayIdx !== null ? active.daily[selectedDayIdx] ?? null : null;
-  const nowHour = new Date().getHours();
+  const now = getResortLocalTime(new Date(), resortData.timeZone);
   const visibleHours = selectedDay
     ? skiHoursOnly
       ? selectedDay.hours.filter((h) => h.hourNum >= 8 && h.hourNum <= 21)
@@ -293,7 +294,7 @@ export function WeatherForecastDock() {
 
           <div ref={hourlyScrollRef} className="wx-hourly-strip">
             {visibleHours.map((hr) => {
-              const isNow = selectedDayIdx === 0 && hr.hourNum === nowHour;
+              const isNow = selectedDay.date === now.dateIso && hr.hourNum === Math.floor(now.hour);
               return (
                 <div
                   key={hr.isoTime}

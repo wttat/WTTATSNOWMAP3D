@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { SkiLift } from '../types/resort';
-import { getLiftMeta, LIFT_TYPE_META } from './colors';
+import { getLiftMeta, isSurfaceLiftType, LIFT_TYPE_META } from './colors';
 
 interface LiftVisualItem {
   lift: SkiLift;
@@ -202,7 +202,7 @@ export class LiftLayer {
 
       const cableMats: THREE.MeshStandardMaterial[] = [];
       const stationRoofMats: THREE.MeshStandardMaterial[] = [];
-      const isSurface = lift.type === 'magic_carpet' || lift.type === 'platter' || lift.type === 'rope_tow';
+      const isSurface = isSurfaceLiftType(lift.type);
 
       // 1. Distinct Bottom & Top Stations per lift type
       for (const st of [lift.bottomStation, lift.topStation]) {

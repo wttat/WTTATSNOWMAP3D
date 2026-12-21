@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 import type { ResortWeatherData } from '../bridge/weather';
+import { DEFAULT_RESORT_TIME_ZONE, getResortLocalTime } from '../resortTime';
+import { isResortId } from '../types/resort';
 import type {
   CameraPreset,
   DifficultyFilter,
@@ -11,6 +13,31 @@ import type {
   TrailColorMode,
 } from '../types/resort';
 
+const DEFAULT_RESORT_ID: ResortId = 'wanlong';
+const LAST_RESORT_KEY = 'wttatsnowmap3d_last_resort';
+
+function getInitialResortId(): ResortId {
+  if (typeof window !== 'undefined') {
+    try {
+      const savedId = window.localStorage.getItem(LAST_RESORT_KEY);
+      if (isResortId(savedId)) return savedId;
+      if (savedId !== null) console.warn('忽略无效的上次雪场记录');
+    } catch (error) {
+      console.warn('无法读取上次打开的雪场', error);
+    }
+  }
+  return DEFAULT_RESORT_ID;
+}
+
+function rememberResortId(resortId: ResortId): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(LAST_RESORT_KEY, resortId);
+  } catch (error) {
+    console.warn('无法记住上次打开的雪场', error);
+  }
+}
+
 export interface LoadProgressState {
   percent: number;
   stage: string;
@@ -18,19 +45,13 @@ export interface LoadProgressState {
   totalBytes: number;
 }
 
-function getDefaultSolarDateIso(): string {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-}
-
-function getInitialSolarHour(): number {
-  const d = new Date();
-  const h = d.getHours() + d.getMinutes() / 60;
+function getInitialSolarTime(timeZone?: string) {
+  const { dateIso, hour } = getResortLocalTime(new Date(), timeZone);
   // Default to lively midday skiing sun if user opens at night, or real time during daylight
-  return h >= 7.5 && h <= 17.5 ? Number(h.toFixed(2)) : 11.5;
+  return {
+    sunDateIso: dateIso,
+    sunHour: hour >= 7.5 && hour <= 17.5 ? Number(hour.toFixed(2)) : 11.5,
+  };
 }
 
 interface SkiMapState {
@@ -105,7 +126,7 @@ interface SkiMapState {
 
 export const useSkiMapStore = create<SkiMapState>((set) => ({
   manifest: null,
-  currentResortId: 'wanlong',
+  currentResortId: getInitialResortId(),
   reloadNonce: 0,
   resortData: null,
   resortWeather: null,
@@ -122,8 +143,7 @@ export const useSkiMapStore = create<SkiMapState>((set) => ({
 
   sunMode: false,
   sunPanelOpen: false,
-  sunDateIso: getDefaultSolarDateIso(),
-  sunHour: getInitialSolarHour(),
+  ...getInitialSolarTime(),
   sunPlaying: false,
 
   selectedRunId: null,
@@ -158,15 +178,20 @@ export const useSkiMapStore = create<SkiMapState>((set) => ({
       gps: { status: 'idle' },
     })),
   setLoadProgress: (loadProgress) => set({ loadProgress }),
-  setResortLoaded: (data) =>
-    set({
+  setResortLoaded: (data) => {
+    set((s) => ({
       resortData: data,
       currentResortId: data.id,
       loading: false,
       loadProgress: { percent: 100, stage: '加载完成', loadedBytes: 0, totalBytes: 0 },
       error: null,
       activeCameraPreset: 'overview',
-    }),
+      ...((s.resortData?.timeZone ?? DEFAULT_RESORT_TIME_ZONE) !== (data.timeZone ?? DEFAULT_RESORT_TIME_ZONE)
+        ? getInitialSolarTime(data.timeZone)
+        : {}),
+    }));
+    rememberResortId(data.id);
+  },
   setResortWeather: (resortWeather) => set({ resortWeather }),
   setResortError: (error) => set({ loading: false, error }),
 

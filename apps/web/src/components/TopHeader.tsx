@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { CableCar, Check, ChevronDown, ChevronRight, MapPin, Moon, Mountain, WifiOff } from 'lucide-react';
 import { useSkiMapStore } from '../store/useSkiMapStore';
 import type { ResortId } from '../types/resort';
@@ -10,8 +10,17 @@ interface ResortOption {
   tagline: string;
 }
 
+const RESORT_COUNTRIES = [
+  { id: 'cn', nameZh: '中国' },
+  { id: 'us', nameZh: '美国' },
+  { id: 'ca', nameZh: '加拿大' },
+] as const;
+
+type ResortCountryId = (typeof RESORT_COUNTRIES)[number]['id'];
+
 interface ResortRegionGroup {
   id: string;
+  countryId: ResortCountryId;
   nameZh: string;
   subtitle: string;
   resorts: ResortOption[];
@@ -20,6 +29,7 @@ interface ResortRegionGroup {
 const RESORT_REGIONS: ResortRegionGroup[] = [
   {
     id: 'chongli',
+    countryId: 'cn',
     nameZh: '崇礼',
     subtitle: '河北张家口',
     resorts: [
@@ -32,6 +42,7 @@ const RESORT_REGIONS: ResortRegionGroup[] = [
   },
   {
     id: 'chengde',
+    countryId: 'cn',
     nameZh: '承德',
     subtitle: '河北滦平 · 京郊',
     resorts: [
@@ -40,6 +51,7 @@ const RESORT_REGIONS: ResortRegionGroup[] = [
   },
   {
     id: 'jilin',
+    countryId: 'cn',
     nameZh: '吉林',
     subtitle: '雾凇粉雪带',
     resorts: [
@@ -50,6 +62,7 @@ const RESORT_REGIONS: ResortRegionGroup[] = [
   },
   {
     id: 'xinjiang',
+    countryId: 'cn',
     nameZh: '新疆',
     subtitle: '阿勒泰 · 天山',
     resorts: [
@@ -59,9 +72,29 @@ const RESORT_REGIONS: ResortRegionGroup[] = [
       { id: 'silkroad', short: '丝绸之路', nameZh: '乌鲁木齐丝绸之路', tagline: '天山阳光雪场 · 艾文大道' },
     ],
   },
+  {
+    id: 'washington',
+    countryId: 'us',
+    nameZh: '华盛顿州',
+    subtitle: '喀斯喀特山脉',
+    resorts: [
+      { id: 'snoqualmie', short: '斯诺夸尔米', nameZh: '斯诺夸尔米滑雪场', tagline: '阿尔彭塔尔与三大雪区 · 山口夜滑' },
+      { id: 'stevens-pass', short: '史蒂文斯', nameZh: '史蒂文斯山口滑雪场', tagline: '喀斯喀特山口 · 双侧地形与夜滑' },
+      { id: 'crystal-mountain', short: '水晶山', nameZh: '水晶山滑雪场', tagline: '雷尼尔山东侧 · 山顶观景缆车' },
+      { id: 'mt-baker', short: '贝克山', nameZh: '贝克山滑雪场', tagline: '北喀斯喀特 · 深雪与山脊地形' },
+    ],
+  },
+  {
+    id: 'british-columbia',
+    countryId: 'ca',
+    nameZh: '不列颠哥伦比亚省',
+    subtitle: '海岸山脉',
+    resorts: [
+      { id: 'whistler-blackcomb', short: '惠斯勒', nameZh: '惠斯勒黑梳山', tagline: '惠斯勒与黑梳两座山 · PEAK 2 PEAK 跨谷缆车' },
+    ],
+  },
 ];
 
-const ALL_RESORTS: ResortOption[] = RESORT_REGIONS.flatMap((g) => g.resorts);
 const DEFAULT_READY_IDS = new Set<ResortId>(['wanlong', 'genting', 'thaiwoo', 'fulong']);
 
 export function TopHeader() {
@@ -72,7 +105,9 @@ export function TopHeader() {
   const setResortLoading = useSkiMapStore((s) => s.setResortLoading);
 
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [browsingCountryId, setBrowsingCountryId] = useState<ResortCountryId | null>(null);
   const [expandedRegionId, setExpandedRegionId] = useState<string | null>(null);
+  const pickerId = useId();
   const wrapRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -80,13 +115,11 @@ export function TopHeader() {
     const onPointerDown = (e: PointerEvent) => {
       if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
         setPickerOpen(false);
-        setExpandedRegionId(null);
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setPickerOpen(false);
-        setExpandedRegionId(null);
       }
     };
     window.addEventListener('pointerdown', onPointerDown);
@@ -98,23 +131,25 @@ export function TopHeader() {
   }, [pickerOpen]);
 
   const isCached = Boolean(cachedResorts[currentResortId]);
+  const currentRegion = RESORT_REGIONS.find((region) => region.resorts.some((r) => r.id === currentResortId));
+  const countryId = browsingCountryId ?? currentRegion?.countryId ?? RESORT_COUNTRIES[0].id;
+  const visibleRegions = RESORT_REGIONS.filter((region) => region.countryId === countryId);
   const currentShort =
-    ALL_RESORTS.find((r) => r.id === currentResortId)?.short ?? resortData?.nameZh ?? '雪场';
+    currentRegion?.resorts.find((r) => r.id === currentResortId)?.short ?? resortData?.nameZh ?? '雪场';
   const readyResortIds = manifest
     ? new Set<ResortId>(manifest.resorts.map((m) => m.id))
     : DEFAULT_READY_IDS;
 
   const handleTogglePicker = () => {
-    setPickerOpen((open) => {
-      const next = !open;
+    if (!pickerOpen) {
+      setBrowsingCountryId(null);
       setExpandedRegionId(null);
-      return next;
-    });
+    }
+    setPickerOpen(!pickerOpen);
   };
 
   const handleSelectResort = (id: ResortId) => {
     setPickerOpen(false);
-    setExpandedRegionId(null);
     if (id !== currentResortId) {
       setResortLoading(id);
     }
@@ -127,7 +162,7 @@ export function TopHeader() {
         type="button"
         className={`lg-resort-pill lg-surface ${pickerOpen ? 'is-open' : ''}`}
         aria-expanded={pickerOpen}
-        aria-haspopup="listbox"
+        aria-controls={pickerOpen ? pickerId : undefined}
         onClick={handleTogglePicker}
       >
         <span className="lg-resort-badge">
@@ -156,12 +191,28 @@ export function TopHeader() {
         )}
       </button>
 
-      {/* Two-level Collapsible Liquid Glass Region -> Resort Picker Popover */}
       {pickerOpen && (
-        <div className="lg-resort-popover lg-surface" role="region" aria-label="选择雪区与雪场">
-          <div className="lg-popover-head">选择雪区 · 雪场</div>
+        <div id={pickerId} className="lg-resort-popover lg-surface" role="region" aria-label="选择国家、雪区与雪场">
+          <div className="lg-popover-head">国家 · 雪区 · 雪场</div>
+          <div className="lg-country-tabs" role="group" aria-label="选择国家">
+            {RESORT_COUNTRIES.map((country) => (
+              <button
+                key={country.id}
+                type="button"
+                className="lg-country-tab"
+                aria-pressed={countryId === country.id}
+                onClick={() => {
+                  if (country.id === countryId) return;
+                  setBrowsingCountryId(country.id);
+                  setExpandedRegionId(null);
+                }}
+              >
+                {country.nameZh}
+              </button>
+            ))}
+          </div>
           <div className="lg-region-list">
-            {RESORT_REGIONS.map((region) => {
+            {visibleRegions.map((region) => {
               const isExpanded = expandedRegionId === region.id;
               const activeResort = region.resorts.find((r) => r.id === currentResortId);
               const readyCount = region.resorts.filter((r) => readyResortIds.has(r.id)).length;

@@ -1,3 +1,4 @@
+import { resortLocalTimeToUtcMs } from '../resortTime';
 import type { SkiRun } from '../types/resort';
 import type { TerrainHeightSampler } from './TrailLayer';
 
@@ -25,17 +26,16 @@ const DEG2RAD = Math.PI / 180;
 const RAD2DEG = 180 / Math.PI;
 
 /**
- * Pure NOAA/Meeus solar position ephemeris (< 0.5° error across China ski latitudes).
- * Accepts dateIso ("YYYY-MM-DD") and Beijing Time (UTC+8) fractional hour [0, 24].
+ * NOAA/Meeus solar ephemeris for a date and fractional hour in the resort's time zone.
  */
 export function computeSolarPosition(
   latDeg: number,
   lonDeg: number,
   dateIso: string,
-  beijingHour: number
+  hour: number,
+  timeZone?: string
 ): SolarPosition {
-  const [yr, mo, dy] = dateIso.split('-').map(Number);
-  const utcMs = Date.UTC(yr || 2026, (mo || 12) - 1, dy || 16, 0, 0, 0) + (beijingHour - 8) * 3600 * 1000;
+  const utcMs = resortLocalTimeToUtcMs(dateIso, hour, timeZone);
   // Julian Day & Julian Centuries since J2000.0
   const jd = utcMs / 86400000 + 2440587.5;
   const n = jd - 2451545.0;
@@ -97,7 +97,8 @@ export function computeSolarPosition(
 export function computeDaySunSchedule(
   latDeg: number,
   lonDeg: number,
-  dateIso: string
+  dateIso: string,
+  timeZone?: string
 ): DaySunSchedule {
   let sunriseHour = 7.5;
   let sunsetHour = 17.0;
@@ -106,10 +107,10 @@ export function computeDaySunSchedule(
   let prevAlt = -90;
   let foundRise = false;
 
-  // Scan every 6 minutes across 04:00..22:00 Beijing Time
+  // Scan every 6 minutes across 04:00..22:00 local time.
   for (let m = 4 * 60; m <= 22 * 60; m += 6) {
     const h = m / 60;
-    const pos = computeSolarPosition(latDeg, lonDeg, dateIso, h);
+    const pos = computeSolarPosition(latDeg, lonDeg, dateIso, h, timeZone);
     if (pos.altitudeDeg > maxAlt) {
       maxAlt = pos.altitudeDeg;
       solarNoonHour = h;
@@ -131,7 +132,7 @@ export function computeDaySunSchedule(
   const steps = 36;
   for (let i = 0; i <= steps; i++) {
     const h = sunriseHour + ((sunsetHour - sunriseHour) * i) / steps;
-    arcDirs.push(computeSolarPosition(latDeg, lonDeg, dateIso, h).sunDir);
+    arcDirs.push(computeSolarPosition(latDeg, lonDeg, dateIso, h, timeZone).sunDir);
   }
 
   return {

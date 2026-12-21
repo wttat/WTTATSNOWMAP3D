@@ -24,12 +24,15 @@ import shutil
 import struct
 import subprocess
 import sys
+from datetime import date
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import yaml
 from PIL import Image
+
+from resort_schema import SURFACE_LIFT_TYPES
 
 CURL_BIN = shutil.which("curl.exe") or shutil.which("curl") or "curl"
 PIPELINE_DIR = Path(__file__).resolve().parent.parent
@@ -844,14 +847,18 @@ def build_lift_3d(
     length_3d = math.hypot(horiz_len, vert_rise)
     avg_slope_deg = math.degrees(math.atan2(vert_rise, horiz_len))
 
-    is_surface = lift_type in ("magic_carpet", "platter", "rope_tow", "t-bar", "j-bar")
+    is_surface = lift_type in SURFACE_LIFT_TYPES
     tower_h = 2.0 if is_surface else (15.5 if lift_type in ("gondola", "mixed_lift") else 12.5)
     cable_sep = 0.0 if is_surface else (3.6 if lift_type in ("gondola", "mixed_lift") else 2.8)
     station_h = 1.5 if is_surface else 9.5
 
     # Determine pylon positions along alignment
     pylons_xz: list[tuple[float, float]] = []
-    if not is_surface:
+    if "pylons" in ov:
+        # Preserve mapped support locations for long unsupported spans.
+        pylons_xz = [field.lonlat_to_local_xz(lon, lat) for lon, lat in ov["pylons"]]
+        pylons_xz.sort(key=lambda p: (p[0] - p_bot[0]) * dir_x + (p[1] - p_bot[1]) * dir_z)
+    elif not is_surface:
         # Use real OSM intermediate points if available (npts >= 5), else auto-space along ridges/spans
         if len(raw_xz) >= 5:
             last = p_bot
@@ -1119,10 +1126,15 @@ def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
             name_en = str(ov["nameEn"])
 
         diff = ov.get("difficulty") or props.get("difficulty") or "intermediate"
+        is_freeride = diff == "freeride"
+        if is_freeride or diff == "extreme":
+            diff = "expert"
         if diff not in DIFF_RANK:
             diff = "intermediate"
         is_lit = bool(ov.get("isLit") if "isLit" in ov else (props.get("lit") is True))
         raw_grooming = ov.get("grooming") if "grooming" in ov else props.get("grooming")
+        if is_freeride and raw_grooming is None:
+            raw_grooming = "backcountry"
         grooming = raw_grooming if raw_grooming in ("classic", "ungroomed", "backcountry", "mogul") else None
         raw_uses = props.get("uses") or []
         is_park = bool(ov.get("isPark")) if "isPark" in ov else any(u in ("snow_park", "snowpark") for u in raw_uses)
@@ -1285,7 +1297,7 @@ def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
     sorted_raw_lifts = sorted(
         raw_lifts,
         key=lambda f: (
-            0 if f["properties"].get("liftType") not in ("magic_carpet", "platter", "rope_tow") else 1,
+            0 if f["properties"].get("liftType") not in SURFACE_LIFT_TYPES else 1,
             -len(f["geometry"]["coordinates"]),
         ),
     )
@@ -1356,7 +1368,7 @@ def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
         "nameEn": overrides["nameEn"],
         "tagline": overrides["tagline"],
         "region": overrides["region"],
-        "version": "2026.12.16",
+        "version": date.today().strftime("%Y.%m.%d"),
         "bounds": {
             "minElevM": min_run_e,
             "maxElevM": max_run_e,
@@ -1392,13 +1404,16 @@ def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
             "runCount": len(runs_out),
             "totalRunLengthKm": round(sum(r["metrics"]["length3dM"] for r in runs_out) / 1000.0, 1),
             "liftCount": len(lifts_out),
-            "aerialLiftCount": sum(1 for l in lifts_out if l["type"] not in ("magic_carpet", "platter", "rope_tow")),
+            "aerialLiftCount": sum(1 for l in lifts_out if l["type"] not in SURFACE_LIFT_TYPES),
             "nightSkiing": bool(overrides.get("nightSkiing", False)),
             "litRunCount": sum(1 for r in runs_out if r["isLit"]),
         },
         "runs": runs_out,
         "lifts": lifts_out,
     }
+    for key in ("timeZone", "satelliteSource", "satelliteScenes"):
+        if key in overrides:
+            resort_json[key] = overrides[key]
     if spots_out:
         resort_json["spots"] = spots_out
 
@@ -1465,7 +1480,7 @@ def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
         # Match aerial lifts whose top station sits higher than glade upper entry and within 950m
         served_lifts: list[str] = []
         for lift in lifts_out:
-            if lift["type"] in ("magic_carpet", "platter", "rope_tow"):
+            if lift["type"] in SURFACE_LIFT_TYPES:
                 continue
             ltx, _, ltz = lift["topStation"]["pos"]
             if lift["topStation"]["elevM"] >= e_max_gz - 35 and math.hypot(ltx - cx, ltz - cz) <= 1350.0:
@@ -1551,6 +1566,11 @@ ALL_RESORT_SLUGS = (
     "koktokay",
     "jiangjunshan",
     "silkroad",
+    "snoqualmie",
+    "stevens-pass",
+    "crystal-mountain",
+    "mt-baker",
+    "whistler-blackcomb",
 )
 
 
@@ -1590,8 +1610,13 @@ def main() -> None:
 
     manifest = {
         "schemaVersion": "1.0.0",
-        "builtAt": "2026-12-16",
-        "attribution": "Data from OpenSkiData / OpenSkiMap.org, © OpenStreetMap contributors (ODbL), Skimap.org, Who's On First; Elevation via Mapterhorn (Copernicus GLO-30).",
+        "builtAt": date.today().isoformat(),
+        "attribution": (
+            "Data from OpenSkiData / OpenSkiMap.org, © OpenStreetMap contributors (ODbL), "
+            "Skimap.org, Who's On First; Elevation via Mapterhorn (Copernicus GLO-30), "
+            "fallback AWS Terrain Tiles. U.S. orthoimagery: USDA, USGS The National Map. "
+            "Contains modified Copernicus Sentinel data 2026."
+        ),
         "resorts": resorts_manifest,
     }
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
