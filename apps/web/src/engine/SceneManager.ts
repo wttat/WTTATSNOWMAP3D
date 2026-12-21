@@ -284,6 +284,7 @@ export class SceneManager {
       onFileProgress
     );
     if (this.disposed || !applied || token !== this.loadToken) return false;
+    const trailHeightGrid = this.terrainLayer.trailHeightGrid;
 
     onBuildStage?.('构建 3D 雪道与缆车模型…');
 
@@ -303,7 +304,7 @@ export class SceneManager {
     setActiveTerrainSampler(sampler);
 
     this.gladeLayer.setGlades(resort.gladeZones, sampler);
-    this.trailLayer.setRuns(resort.runs, options.trailColorMode, sampler);
+    this.trailLayer.setRuns(resort.runs, options.trailColorMode, trailHeightGrid);
     this.liftLayer.setLifts(resort.lifts);
     this.liftLayer.setAnimate(options.animateLifts);
     this.spotLayer.setSpots(resort.spots, sampler);
@@ -898,7 +899,7 @@ export class SceneManager {
       this.camera,
       this.resort,
       this.currentFilter,
-      24
+      this.trailLayer.pickingPaths
     );
 
     if (!hit) {

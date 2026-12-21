@@ -1,192 +1,29 @@
 import * as THREE from 'three';
 import type { DifficultyFilter, RunPoint, SkiRun, TrailColorMode } from '../types/resort';
-import { DIFFICULTY_META, hexToRgbUnit, matchesDifficultyFilter, slopeDegToRgbUnit } from './colors';
+import { DIFFICULTY_META, matchesDifficultyFilter } from './colors';
+import { TerrainDrape, type TerrainHeightGrid, type TerrainPosition } from './terrainDrape';
+import { buildTrailRibbon, type RibbonPattern } from './trailRibbon';
 
 interface RunRenderBundle {
   run: SkiRun;
   group: THREE.Group;
+  fill: THREE.MeshBasicMaterial;
+  border: THREE.MeshBasicMaterial;
   ribbons: {
-    mesh: THREE.Mesh;
     geometry: THREE.BufferGeometry;
-    material: THREE.MeshBasicMaterial;
+    color: THREE.BufferAttribute;
     diffColors: Float32Array;
     slopeColors: Float32Array;
-  }[];
-  borderMeshes: {
-    mesh: THREE.Mesh;
-    geometry: THREE.BufferGeometry;
-    material: THREE.MeshBasicMaterial;
   }[];
 }
 
 export type TerrainHeightSampler = (x: number, z: number, fallbackY: number) => number;
-
-const tmpLinearColor = new THREE.Color();
-
-function srgbUnitToLinear(r: number, g: number, b: number): [number, number, number] {
-  tmpLinearColor.setRGB(r, g, b, THREE.SRGBColorSpace);
-  return [tmpLinearColor.r, tmpLinearColor.g, tmpLinearColor.b];
-}
-
-type RibbonPattern = 'solid' | 'ungroomed' | 'dashed' | 'mogul';
-
-/**
- * Build a 3-column terrain-conforming ribbon (Left — Center — Right) with semicircular
- * start/end caps so wide ski trails hug cross-slopes & ridges smoothly and merge cleanly
- * at trail junctions without square cut notches or terrain clipping.
- * Supports dashed off-piste (`backcountry`) and rhythmic dotted (`mogul`) patterns.
- */
-function buildRibbonGeometry(
-  points: RunPoint[],
-  halfWidth: number,
-  yOffset: number,
-  colorMode: 'difficulty' | 'slope',
-  diffHex: string,
-  sampleHeight?: TerrainHeightSampler,
-  pattern: RibbonPattern = 'solid'
-): { geometry: THREE.BufferGeometry; colors: Float32Array } {
-  const n = points.length;
-  const capSegments = 6;
-  const posList: number[] = [];
-  const colList: number[] = [];
-  const indices: number[] = [];
-
-  const diffSrgb = hexToRgbUnit(diffHex);
-  const diffRgb = srgbUnitToLinear(diffSrgb[0], diffSrgb[1], diffSrgb[2]);
-  const sampleY = (x: number, z: number, fallbackY: number) =>
-    (sampleHeight ? sampleHeight(x, z, fallbackY) : fallbackY) + yOffset;
-
-  const pushVertex = (x: number, y: number, z: number, r: number, g: number, b: number): number => {
-    const idx = posList.length / 3;
-    posList.push(x, y, z);
-    colList.push(r, g, b);
-    return idx;
-  };
-
-  // Store tangents & colors per point for round end-caps
-  const tangents: [number, number][] = [];
-  const ptColors: [number, number, number][] = [];
-
-  for (let i = 0; i < n; i++) {
-    const p = points[i];
-    const prev = points[Math.max(0, i - 1)];
-    const next = points[Math.min(n - 1, i + 1)];
-
-    let tx = next[0] - prev[0];
-    let tz = next[2] - prev[2];
-    const len = Math.hypot(tx, tz) || 1;
-    tx /= len;
-    tz /= len;
-    tangents.push([tx, tz]);
-
-    const nx = -tz;
-    const nz = tx;
-
-    const xL = p[0] + nx * halfWidth;
-    const zL = p[2] + nz * halfWidth;
-    const xC = p[0];
-    const zC = p[2];
-    const xR = p[0] - nx * halfWidth;
-    const zR = p[2] - nz * halfWidth;
-
-    const yL = sampleY(xL, zL, p[1]);
-    const yC = sampleY(xC, zC, p[1]);
-    const yR = sampleY(xR, zR, p[1]);
-
-    const [r, g, b] =
-      colorMode === 'slope' ? srgbUnitToLinear(...slopeDegToRgbUnit(p[4])) : diffRgb;
-    ptColors.push([r, g, b]);
-
-    pushVertex(xL, yL, zL, r, g, b);
-    pushVertex(xC, yC, zC, r, g, b);
-    pushVertex(xR, yR, zR, r, g, b);
-
-    if (i < n - 1) {
-      let drawQuad = true;
-      if (pattern === 'ungroomed') {
-        // In-bounds ungroomed powder piste (crisp long 34m dash, 11m gap)
-        const dMid = 0.5 * (p[5] + points[i + 1][5]);
-        drawQuad = (dMid % 45) < 34;
-      } else if (pattern === 'dashed') {
-        // Off-piste / backcountry dashed ski route (24m dash, 18m gap)
-        const dMid = 0.5 * (p[5] + points[i + 1][5]);
-        drawQuad = (dMid % 42) < 24;
-      } else if (pattern === 'mogul') {
-        // Mogul bump rhythm (12m bump, 11m gap)
-        const dMid = 0.5 * (p[5] + points[i + 1][5]);
-        drawQuad = (dMid % 23) < 12;
-      }
-      if (drawQuad) {
-        const aL = i * 3;
-        const aC = aL + 1;
-        const aR = aL + 2;
-        const bL = aL + 3;
-        const bC = aL + 4;
-        const bR = aL + 5;
-        // Left half quad & right half quad (CCW from +Y)
-        indices.push(aL, bL, aC, aC, bL, bC);
-        indices.push(aC, bC, aR, aR, bC, bR);
-      }
-    }
-  }
-
-  // Add smooth terrain-conforming semicircular round caps at start (i=0) and end (i=n-1)
-  const addRoundCap = (ptIdx: number, isStart: boolean) => {
-    const p = points[ptIdx];
-    const [tx, tz] = tangents[ptIdx];
-    const [r, g, b] = ptColors[ptIdx];
-    const nx = -tz;
-    const nz = tx;
-    const dirSign = isStart ? -1 : 1;
-
-    const centerIdx = ptIdx * 3 + 1;
-    let prevRingIdx = isStart ? ptIdx * 3 : ptIdx * 3 + 2;
-
-    for (let s = 1; s <= capSegments; s++) {
-      const theta = (s / capSegments) * Math.PI;
-      // Sweep from +n around dirSign*t to -n (for start) or -n around +t to +n (for end)
-      const cosT = Math.cos(theta) * (isStart ? 1 : -1);
-      const sinT = Math.sin(theta) * dirSign;
-
-      let ringIdx: number;
-      if (s === capSegments) {
-        ringIdx = isStart ? ptIdx * 3 + 2 : ptIdx * 3;
-      } else {
-        const px = p[0] + (nx * cosT + tx * sinT) * halfWidth;
-        const pz = p[2] + (nz * cosT + tz * sinT) * halfWidth;
-        const py = sampleY(px, pz, p[1]);
-        ringIdx = pushVertex(px, py, pz, r, g, b);
-      }
-
-      if (isStart) {
-        indices.push(centerIdx, prevRingIdx, ringIdx);
-      } else {
-        indices.push(centerIdx, prevRingIdx, ringIdx);
-      }
-      prevRingIdx = ringIdx;
-    }
-  };
-
-  if (n >= 2) {
-    addRoundCap(0, true);
-    addRoundCap(n - 1, false);
-  }
-
-  const positions = new Float32Array(posList);
-  const colors = new Float32Array(colList);
-
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  geometry.setIndex(indices);
-  geometry.computeBoundingSphere();
-
-  return { geometry, colors };
-}
+export type TrailPickPaths = ReadonlyMap<string, readonly (readonly TerrainPosition[])[]>;
 
 export class TrailLayer {
   public readonly group = new THREE.Group();
   private bundles: Map<string, RunRenderBundle> = new Map();
+  private readonly pickPaths = new Map<string, TerrainPosition[][]>();
   private currentColorMode: TrailColorMode = 'difficulty';
 
   // Selected run animated downhill pulse marker & interactive profile scrubber pin
@@ -241,36 +78,46 @@ export class TrailLayer {
   public setRuns(
     runs: SkiRun[],
     colorMode: TrailColorMode,
-    sampleHeight?: TerrainHeightSampler
+    grid: TerrainHeightGrid
   ): void {
     this.clearRuns();
     this.currentColorMode = colorMode;
+    const terrain = new TerrainDrape(grid);
 
-    // Sort deterministically by difficulty (harder runs layered cleanly above easier connectors)
-    // and assign small per-run vertical offsets so crossing/overlapping runs never Z-fight.
     const sortedRuns = [...runs].sort((a, b) => {
       const oa = DIFFICULTY_META[a.difficulty]?.order ?? 2;
       const ob = DIFFICULTY_META[b.difficulty]?.order ?? 2;
       return oa !== ob ? oa - ob : a.id.localeCompare(b.id);
     });
 
-    const lastLayerIdx = Math.max(1, sortedRuns.length - 1);
-    sortedRuns.forEach((run, layerIdx) => {
+    for (const run of sortedRuns) {
       const runGroup = new THREE.Group();
       runGroup.name = `run_${run.id}`;
 
       const ribbons: RunRenderBundle['ribbons'] = [];
-      const borderMeshes: RunRenderBundle['borderMeshes'] = [];
+      const centerlines: TerrainPosition[][] = [];
+      const rank = DIFFICULTY_META[run.difficulty]?.order ?? 2;
+      const fill = new THREE.MeshBasicMaterial({
+        vertexColors: true,
+        toneMapped: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -4 - rank,
+      });
+      const border = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.65,
+        toneMapped: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -2 - rank,
+        depthWrite: false,
+      });
 
       const mainHalfWidth = run.metrics.avgWidthM
         ? Math.max(4.5, Math.min(11.5, run.metrics.avgWidthM * 0.16))
         : 6.0;
-      const borderHalfWidth = mainHalfWidth + 3.0;
-
-      // Keep layer order without lifting paint away from the border or the trail junctions.
-      const layerOffset = (layerIdx / lastLayerIdx) * 0.4;
-      const borderYOffset = 4.0 + layerOffset;
-      const mainYOffset = borderYOffset + 0.6;
 
       const pattern: RibbonPattern =
         run.grooming === 'mogul'
@@ -286,83 +133,30 @@ export class TrailLayer {
         const diffMeta = DIFFICULTY_META[seg.difficulty] ?? DIFFICULTY_META.intermediate;
         const ribbonHex = run.isPark ? '#f97316' : diffMeta.hex;
 
-        // Crisp under-border ribbon for dark/black trails & visual separation against snow/slope map
-        const borderBuilt = buildRibbonGeometry(
+        const { geometry, diffColors, slopeColors, centerline } = buildTrailRibbon(
           seg.points,
-          borderHalfWidth,
-          borderYOffset,
-          'difficulty',
-          '#ffffff',
-          sampleHeight,
-          pattern
-        );
-        const borderMat = new THREE.MeshBasicMaterial({
-          color: run.grooming === 'mogul' ? 0xf59e0b : run.isPark ? 0xfef08a : 0xffffff,
-          transparent: true,
-          opacity: 0.82,
-          toneMapped: false,
-          side: THREE.DoubleSide,
-          polygonOffset: true,
-          polygonOffsetFactor: -1,
-          polygonOffsetUnits: -1,
-          depthWrite: false,
-        });
-        const borderMesh = new THREE.Mesh(borderBuilt.geometry, borderMat);
-        borderMesh.renderOrder = 2;
-        runGroup.add(borderMesh);
-        borderMeshes.push({ mesh: borderMesh, geometry: borderBuilt.geometry, material: borderMat });
-
-        // Main colored ribbon
-        const diffBuilt = buildRibbonGeometry(
-          seg.points,
+          terrain,
           mainHalfWidth,
-          mainYOffset,
-          'difficulty',
           ribbonHex,
-          sampleHeight,
           pattern
         );
-        const slopeBuilt = buildRibbonGeometry(
-          seg.points,
-          mainHalfWidth,
-          mainYOffset,
-          'slope',
-          ribbonHex,
-          sampleHeight,
-          pattern
+        const color = new THREE.BufferAttribute(
+          colorMode === 'slope' ? slopeColors : diffColors, 3
         );
-        slopeBuilt.geometry.dispose(); // only needed slope color buffer
-
-        if (colorMode === 'slope') {
-          diffBuilt.geometry.setAttribute('color', new THREE.BufferAttribute(slopeBuilt.colors, 3));
-        }
-
-        const mat = new THREE.MeshBasicMaterial({
-          vertexColors: true,
-          transparent: false,
-          opacity: 1.0,
-          toneMapped: false,
-          side: THREE.DoubleSide,
-          polygonOffset: true,
-          polygonOffsetFactor: -2,
-          polygonOffsetUnits: -2,
-        });
-        const mesh = new THREE.Mesh(diffBuilt.geometry, mat);
-        mesh.renderOrder = 3;
-        runGroup.add(mesh);
-
-        ribbons.push({
-          mesh,
-          geometry: diffBuilt.geometry,
-          material: mat,
-          diffColors: diffBuilt.colors,
-          slopeColors: slopeBuilt.colors,
-        });
+        geometry.setAttribute('color', color);
+        runGroup.add(new THREE.Mesh(geometry, [fill, border]));
+        ribbons.push({ geometry, color, diffColors, slopeColors });
+        centerlines.push(centerline);
       }
 
       this.group.add(runGroup);
-      this.bundles.set(run.id, { run, group: runGroup, ribbons, borderMeshes });
-    });
+      this.bundles.set(run.id, { run, group: runGroup, fill, border, ribbons });
+      this.pickPaths.set(run.id, centerlines);
+    }
+  }
+
+  public get pickingPaths(): TrailPickPaths {
+    return this.pickPaths;
   }
 
   public setColorMode(mode: TrailColorMode): void {
@@ -370,9 +164,8 @@ export class TrailLayer {
     this.currentColorMode = mode;
     for (const bundle of this.bundles.values()) {
       for (const r of bundle.ribbons) {
-        const arr = mode === 'slope' ? r.slopeColors : r.diffColors;
-        r.geometry.setAttribute('color', new THREE.BufferAttribute(arr, 3));
-        r.geometry.attributes.color.needsUpdate = true;
+        r.color.array = mode === 'slope' ? r.slopeColors : r.diffColors;
+        r.color.needsUpdate = true;
       }
     }
   }
@@ -401,14 +194,12 @@ export class TrailLayer {
       let mainOpacity = 1.0;
       let borderOpacity = 0.65;
       let borderColor = 0xffffff;
-      let scaleY = 1;
 
       if (hasSelection) {
         if (isSelected) {
           mainOpacity = 1.0;
           borderOpacity = 0.98;
           borderColor = 0x38bdf8; // luminous sky highlight outline
-          scaleY = 1.0;
         } else if (isHighlighted) {
           mainOpacity = 1.0;
           borderOpacity = 0.92;
@@ -423,24 +214,20 @@ export class TrailLayer {
         borderColor = litBoost ? 0xfde047 : 0x475569;
       }
 
-      const highlightOffset = isSelected ? 3.0 : isHighlighted ? 1.5 : 0;
-      for (const r of bundle.ribbons) {
-        const needsAlpha = mainOpacity < 0.99;
-        if (r.material.transparent !== needsAlpha) {
-          r.material.transparent = needsAlpha;
-          r.material.needsUpdate = true;
-        }
-        r.material.opacity = mainOpacity;
-        r.mesh.renderOrder = isSelected ? 8 : isHighlighted ? 6 : 3;
-        r.mesh.position.y = highlightOffset;
+      const needsAlpha = mainOpacity < 0.99;
+      if (bundle.fill.transparent !== needsAlpha) {
+        bundle.fill.transparent = needsAlpha;
+        bundle.fill.needsUpdate = true;
       }
-      for (const b of bundle.borderMeshes) {
-        b.material.opacity = borderOpacity;
-        b.material.color.setHex(borderColor);
-        b.mesh.renderOrder = isSelected ? 7 : isHighlighted ? 5 : 2;
-        b.mesh.position.y = highlightOffset;
-        b.mesh.scale.set(1, scaleY, 1);
-      }
+      bundle.fill.opacity = mainOpacity;
+      bundle.border.opacity = borderOpacity;
+      bundle.border.color.setHex(borderColor);
+      // Prioritize crossings and highlights in the depth buffer, not by moving the ribbon.
+      const rank = DIFFICULTY_META[bundle.run.difficulty]?.order ?? 2;
+      const priority = rank + (isSelected ? 16 : isHighlighted ? 8 : 0);
+      bundle.group.renderOrder = priority + 2;
+      bundle.fill.polygonOffsetUnits = -4 - priority;
+      bundle.border.polygonOffsetUnits = -2 - priority;
     }
 
     this.rebuildPulseMarkers(selectedRun);
@@ -525,15 +312,13 @@ export class TrailLayer {
     for (const bundle of this.bundles.values()) {
       for (const r of bundle.ribbons) {
         r.geometry.dispose();
-        r.material.dispose();
       }
-      for (const b of bundle.borderMeshes) {
-        b.geometry.dispose();
-        b.material.dispose();
-      }
+      bundle.fill.dispose();
+      bundle.border.dispose();
       this.group.remove(bundle.group);
     }
     this.bundles.clear();
+    this.pickPaths.clear();
     this.rebuildPulseMarkers(null);
     this.cursorGroup.visible = false;
   }

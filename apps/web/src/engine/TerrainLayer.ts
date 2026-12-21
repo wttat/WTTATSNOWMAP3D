@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { fetchBufferWithProgress } from '../bridge/assetLoader';
 import type { TerrainLayerMode } from '../types/resort';
+import type { TerrainHeightGrid } from './terrainDrape';
 
 export class TerrainLayer {
   public readonly group = new THREE.Group();
@@ -15,14 +16,7 @@ export class TerrainLayer {
   private activeMode: TerrainLayerMode = 'winter';
   private activeNight = false;
   private maxAnisotropy = 4;
-  private heightGrid: {
-    size: number;
-    minX: number;
-    maxX: number;
-    minZ: number;
-    maxZ: number;
-    ys: Float32Array;
-  } | null = null;
+  private heightGrid: TerrainHeightGrid | null = null;
   private loadToken = 0;
   private loader = new GLTFLoader();
   private texLoader = new THREE.TextureLoader();
@@ -138,7 +132,7 @@ export class TerrainLayer {
 
   /**
    * Extract the regular top-surface heightfield (N x N, e.g. 193x193 or 251x251)
-   * directly from terrain.glb so trail ribbons sample exact terrain surface Y in O(1).
+   * directly from terrain.glb for height sampling and exact triangle draping.
    * Total vertices with 4-edge pedestal skirt = N*N + 8*N = (N + 4)^2 - 16.
    */
   private extractHeightGrid(geometry: THREE.BufferGeometry): void {
@@ -167,6 +161,11 @@ export class TerrainLayer {
       maxZ: pos.getZ((gridN - 1) * gridN),
       ys,
     };
+  }
+
+  public get trailHeightGrid(): TerrainHeightGrid {
+    if (!this.heightGrid) throw new Error('雪场地形缺少雪道绘制所需的高程网格');
+    return this.heightGrid;
   }
 
   public sampleHeightAt(x: number, z: number, fallbackY: number): number {

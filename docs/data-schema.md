@@ -10,6 +10,7 @@
   - `z = -(northing - originN)`（正南为 `+Z`，使默认北方朝向 `-Z`）
   - `y = (elevationM - baseElevM) * verticalExaggeration`
 - **真实数值解耦**：`verticalExaggeration`（默认 `1.18`）仅用于 3D 网格视觉表现；所有雪道/缆车指标（3D 长度、落差、海拔、平均/最大坡度、海拔剖面）均严格基于**未经夸张的真实高程 `elevationM`** 离线计算。
+- **贴地绘制**：地形网格每格沿 `v01–v10` 划分两块三角面。若修改 GLB 导出的对角线，前端雪道裁分与中心线投影必须同步调整。
 
 ## 2. 资源包目录结构
 
@@ -42,7 +43,7 @@ public/resorts/
   - `isLit`: 是否支持夜场
   - `metrics`: `{ length3dM, horizLengthM, verticalDropM, maxElevM, minElevM, avgSlopeDeg, avgSlopePct, maxSlopeDeg, maxSlopePct }`
   - `servedByLiftIds`: 可直达该雪道起点的关联缆车 ID 列表
-  - `segments[]`: 分段几何（每段含独立 `difficulty`、`points: [x, y, z, elevM, slopeDeg, distM][]`）
+  - `segments[]`: 分段几何（每段含独立 `difficulty`、`points: [x, y, z, elevM, slopeDeg, distM][]`）。绘制时彩线与描边沿 `terrain.glb` 实际三角面裁分贴地，点击使用同样跨越三角边的中心线；不改原始平面坐标或统计。
   - `profile`: 抽稀后的主海拔-坡度剖面 `[distM, elevM, slopeDeg, x, y, z][]`（用于底部剖面图拖拽与 3D 游标联动）
 - `lifts[]`: 3D 缆车数组
   - `id` / `nameZh` / `nameEn` / `type`（`gondola` | `chair_lift` | `mixed_lift` | `magic_carpet`）

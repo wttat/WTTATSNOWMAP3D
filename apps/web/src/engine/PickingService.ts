@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { DifficultyFilter, ResortData } from '../types/resort';
 import { matchesDifficultyFilter } from './colors';
+import type { TerrainPosition } from './terrainDrape';
+import type { TrailPickPaths } from './TrailLayer';
 
 export interface PickResult {
   kind: 'run' | 'lift';
@@ -59,6 +61,7 @@ export function pickFeatureAtScreenPoint(
   camera: THREE.Camera,
   resort: ResortData,
   filter: DifficultyFilter,
+  trailPaths: TrailPickPaths,
   tolerancePx = 24
 ): PickResult | null {
   const px = clientX - rect.left;
@@ -71,7 +74,7 @@ export function pickFeatureAtScreenPoint(
   let bestScore = Infinity;
 
   const evaluatePolyline = (
-    pts: [number, number, number][],
+    pts: readonly TerrainPosition[],
     kind: 'run' | 'lift',
     id: string,
     bias = 0
@@ -105,9 +108,8 @@ export function pickFeatureAtScreenPoint(
 
   for (const run of resort.runs) {
     if (!matchesDifficultyFilter(run, filter)) continue;
-    for (const seg of run.segments) {
-      const coords: [number, number, number][] = seg.points.map((p) => [p[0], p[1] + 4, p[2]]);
-      evaluatePolyline(coords, 'run', run.id, 0);
+    for (const centerline of trailPaths.get(run.id) ?? []) {
+      evaluatePolyline(centerline, 'run', run.id);
     }
   }
 
