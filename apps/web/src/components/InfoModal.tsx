@@ -49,7 +49,7 @@ export function InfoModal() {
     <div className="modal-backdrop" onClick={() => setInfoOpen(false)}>
       <div className="info-dialog" onClick={(e) => e.stopPropagation()}>
         <div className="drawer-head">
-          <h3>图例、离线缓存与数据来源</h3>
+          <h3>图例、离线缓存与数据许可</h3>
           <button type="button" className="icon-close" onClick={() => setInfoOpen(false)} aria-label="关闭弹窗">
             <X size={18} />
           </button>
@@ -163,11 +163,6 @@ export function InfoModal() {
               'Data from OpenSkiData / OpenSkiMap.org, © OpenStreetMap contributors (ODbL), Skimap.org, Who\'s On First; Elevation via Mapterhorn (Copernicus GLO-30). U.S. orthoimagery: USDA, USGS The National Map. Contains modified Copernicus Sentinel data 2026.'}{' '}
             Satellite imagery © Esri World Imagery. Weather forecast by Open-Meteo.com (CC BY 4.0).
           </p>
-          {resortData?.widthAttribution && (
-            <p style={{ marginTop: 6 }}>
-              官方平均道宽来源：{resortData.widthAttribution.source}（发布/核对日期：{resortData.widthAttribution.date}）。
-            </p>
-          )}
         </div>
       </div>
     </div>

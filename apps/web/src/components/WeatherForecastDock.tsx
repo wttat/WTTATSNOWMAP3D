@@ -175,7 +175,7 @@ export function WeatherForecastDock() {
               {total7dSnow > 0 && <span className="wx-snow-pill">7日新雪 {total7dSnow}cm</span>}
             </>
           ) : loading ? (
-            <span className="wx-status">正在获取 {resortData.nameZh} Open-Meteo 气象…</span>
+            <span className="wx-status">正在获取 {resortData.nameZh} 气象…</span>
           ) : (
             <button type="button" className="wx-retry-btn" onClick={handleRetry}>
               <RefreshCw size={12} /> {error ?? '天气暂不可用'}，点击重试

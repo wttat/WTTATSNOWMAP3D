@@ -27,6 +27,8 @@ export function DetailBottomSheet() {
   const selectedRun =
     resortData && selectedRunId ? resortData.runs.find((r) => r.id === selectedRunId) ?? null : null;
   const officialSpecs = selectedRun?.officialSpecs;
+  const hasDifferentOfficialDifficulty =
+    officialSpecs !== undefined && officialSpecs.difficulty !== selectedRun?.difficulty;
   const selectedLift =
     resortData && selectedLiftId ? resortData.lifts.find((l) => l.id === selectedLiftId) ?? null : null;
   const selectedGlade =
@@ -83,7 +85,7 @@ export function DetailBottomSheet() {
                     backgroundColor: (DIFFICULTY_META[selectedRun.difficulty] ?? DIFFICULTY_META.intermediate).hex,
                   }}
                 >
-                  {officialSpecs?.mapCoverageIncomplete && '地图分级：'}
+                  {hasDifferentOfficialDifficulty && '地图分级：'}
                   {selectedRun.difficultyCn}
                 </span>
                 {selectedRun.isPark && <span className="park-badge">地形公园</span>}
@@ -148,10 +150,9 @@ export function DetailBottomSheet() {
                   <dd className="metric-val">{officialSpecs.maxSlopeDeg}°</dd>
                 </div>
               </dl>
-              <p className="run-metrics-note">
-                雪场分级：{DIFFICULTY_META[officialSpecs.difficulty].short}
-                {officialSpecs.mapCoverageIncomplete && '（全线）'}
-              </p>
+              {hasDifferentOfficialDifficulty && (
+                <p className="run-metrics-note">全线分级：{DIFFICULTY_META[officialSpecs.difficulty].short}</p>
+              )}
               {officialSpecs.mapCoverageIncomplete && (
                 <p className="run-metrics-note">地图线路未覆盖雪场全线，剖面仅显示已绘制路段。</p>
               )}
@@ -216,12 +217,6 @@ export function DetailBottomSheet() {
               </>
             )}
           </div>
-
-          {selectedRun.metrics.avgWidthM !== undefined && resortData.widthAttribution && (
-            <div className="width-source-note">
-              道宽来源：{resortData.widthAttribution.source}（{resortData.widthAttribution.date}）
-            </div>
-          )}
 
           <ProfileChart
             profile={selectedRun.profile}
@@ -498,8 +493,8 @@ export function DetailBottomSheet() {
             </div>
           )}
 
-          <div className="width-source-note">
-            边界依据 Esri Z17 卫星林带与雪道净距交叉标定（示意范围），实际开放与安全边界以雪场巡逻队当日现场公告为准。
+          <div className="glade-disclaimer">
+            地图范围仅供参考，实际开放与安全边界以雪场巡逻队当日现场公告为准。
           </div>
         </div>
       )}

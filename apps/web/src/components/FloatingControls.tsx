@@ -189,7 +189,7 @@ export function FloatingControls() {
             type="button"
             className="ctrl-btn"
             onClick={() => setInfoOpen(true)}
-            title="坡度图例、离线缓存与数据来源"
+            title="坡度图例、离线缓存与数据许可"
           >
             <Info size={17} />
             <span>图例</span>
