@@ -15,3 +15,36 @@ unnamedLiftLabels:
   chair_lift: "高速吊椅"
   magic_carpet: "教学区魔毯"
 runOverrides: {}
+officialRunAttribution:
+  metrics:
+    source: 布尔津县政府《吉克普林》
+    url: https://brj.gov.cn/lybej/006006/20260415/9e62eb15-9824-455e-847a-ee128358e4a6.html
+    publishedAt: "2026-04-15"
+    checkedAt: "2026-12-22"
+  difficulty:
+    source: 吉克普林雪场现场雪道牌（牌面未标发布日期）
+    checkedAt: "2026-12-22"
+# 按聚合后的雪道名精确匹配；「干湖道, 将军山道」的公共分段不单独套用 E3 参数。
+officialRunSpecsByName:
+  吉克普林道: # E1
+    lengthM: 5328
+    maxSlopeDeg: 35
+    verticalDropM: 1340
+    difficulty: expert
+    applyDifficultyToMap: true
+  可可托海道: # E2
+    lengthM: 11176
+    maxSlopeDeg: 13
+    verticalDropM: 1340
+    difficulty: intermediate
+    mapCoverageIncomplete: true
+  将军山道: # E3
+    lengthM: 3936
+    maxSlopeDeg: 25
+    verticalDropM: 1015
+    difficulty: advanced
+  野卡峡道: # W1
+    lengthM: 4741
+    maxSlopeDeg: 28
+    verticalDropM: 1045
+    difficulty: advanced

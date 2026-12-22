@@ -954,6 +954,35 @@ body,
   color: var(--text-secondary);
 }
 
+.run-metrics-heading {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: var(--text-primary);
+}
+
+.run-metrics-heading + .metrics-grid {
+  margin-top: 4px;
+}
+
+.metrics-grid.official-metrics-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-bottom: 0;
+}
+
+.official-metrics-grid dd {
+  margin: 0;
+}
+
+.run-metrics-note {
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.run-metrics-note a {
+  color: inherit;
+}
+
 .elev-bar {
   margin-top: 8px;
   display: flex;

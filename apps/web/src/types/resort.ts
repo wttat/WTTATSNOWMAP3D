@@ -105,6 +105,19 @@ export interface WidthAttribution {
   url?: string;
 }
 
+export interface OfficialRunSpecs {
+  lengthM: number;
+  maxSlopeDeg: number;
+  verticalDropM: number;
+  difficulty: DifficultyLevel;
+  mapCoverageIncomplete?: boolean;
+}
+
+export interface OfficialRunAttribution {
+  metrics: { source: string; url: string; publishedAt: string; checkedAt: string };
+  difficulty: { source: string; checkedAt: string };
+}
+
 export interface SkiRun {
   id: string;
   code: string;
@@ -117,6 +130,7 @@ export interface SkiRun {
   isPark?: boolean;
   isConnection?: boolean;
   metrics: RunMetrics;
+  officialSpecs?: OfficialRunSpecs;
   servedByLiftIds: string[];
   segments: RunSegment[];
   profile: ProfilePoint[];
@@ -233,6 +247,7 @@ export interface ResortData {
   runs: SkiRun[];
   lifts: SkiLift[];
   widthAttribution?: WidthAttribution;
+  officialRunAttribution?: OfficialRunAttribution;
 }
 
 export interface GpsPositionState {

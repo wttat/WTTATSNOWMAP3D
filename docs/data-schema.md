@@ -41,7 +41,8 @@ public/resorts/
   - `id`: 稳定业务主键（不依赖每日变化的 OpenSkiData 内容哈希）
   - `code` / `nameZh` / `nameEn` / `difficulty`（`novice` | `easy` | `intermediate` | `advanced` | `expert`）
   - `isLit`: 是否支持夜场
-  - `metrics`: `{ length3dM, horizLengthM, verticalDropM, maxElevM, minElevM, avgSlopeDeg, avgSlopePct, maxSlopeDeg, maxSlopePct }`
+  - `metrics`: 地图估算 `{ length3dM, horizLengthM, verticalDropM, maxElevM, minElevM, avgSlopeDeg, avgSlopePct, maxSlopeDeg, maxSlopePct }`
+  - `officialSpecs`（可选）：雪场全线标称 `{ lengthM, maxSlopeDeg, verticalDropM, difficulty }`，不用于计算地图指标、排序、汇总或剖面。可选 `mapCoverageIncomplete: true` 表示现有线路未覆盖全线，地图分级与全线分级分开显示。
   - `servedByLiftIds`: 可直达该雪道起点的关联缆车 ID 列表
   - `segments[]`: 分段几何（每段含独立 `difficulty`、`points: [x, y, z, elevM, slopeDeg, distM][]`）。绘制时彩线与描边沿 `terrain.glb` 实际三角面裁分贴地，点击使用同样跨越三角边的中心线；不改原始平面坐标或统计。
   - `profile`: 抽稀后的主海拔-坡度剖面 `[distM, elevM, slopeDeg, x, y, z][]`（用于底部剖面图拖拽与 3D 游标联动）
@@ -53,6 +54,9 @@ public/resorts/
   - `bottomStation` / `topStation`: `{ pos: [x, y, z], elevM, dir: [dx, dz] }`
   - `pylons[]`: 塔架位置与高度 `{ pos: [x, y, z], heightM, dir: [dx, dz] }`
   - `cableUp` / `cableDown`: 含悬链线下垂的上下行双线 3D 点列 `[x, y, z][]`
+- `officialRunAttribution`（可选）：`metrics: { source, url, publishedAt, checkedAt }` 与 `difficulty: { source, checkedAt }` 分别标注标称参数和分级的来源；日期为 `YYYY-MM-DD`。
+
+雪场覆盖配置中的 `officialRunSpecsByName` 必须精确匹配唯一一条聚合后的 `runs[].nameZh`，不匹配原始共享分段。仅当确认地图线路对应雪场全线时，才可显式设置 `applyDifficultyToMap: true`，同步校准该雪道及其分段的地图难度；不会改变几何。可用 `python packages/data-pipeline/scripts/build_resorts.py --official-run-specs-only jikepulin` 从配置更新已有的数据包及清单，无需 OpenSkiData 或 DEM 缓存。若要恢复此前被覆盖的原始地图分级，需完整重建。
 
 ## 4. 数据来源与 ODbL 署名规范
 

@@ -26,6 +26,8 @@ export function DetailBottomSheet() {
 
   const selectedRun =
     resortData && selectedRunId ? resortData.runs.find((r) => r.id === selectedRunId) ?? null : null;
+  const officialSpecs = selectedRun?.officialSpecs;
+  const officialAttribution = resortData?.officialRunAttribution;
   const selectedLift =
     resortData && selectedLiftId ? resortData.lifts.find((l) => l.id === selectedLiftId) ?? null : null;
   const selectedGlade =
@@ -82,6 +84,7 @@ export function DetailBottomSheet() {
                     backgroundColor: (DIFFICULTY_META[selectedRun.difficulty] ?? DIFFICULTY_META.intermediate).hex,
                   }}
                 >
+                  {officialSpecs?.mapCoverageIncomplete && '地图分级：'}
                   {selectedRun.difficultyCn}
                 </span>
                 {selectedRun.isPark && <span className="park-badge">地形公园</span>}
@@ -128,6 +131,43 @@ export function DetailBottomSheet() {
               <X size={18} />
             </button>
           </div>
+
+          {officialSpecs && (
+            <>
+              <h3 className="run-metrics-heading">雪场标称</h3>
+              <dl className="metrics-grid official-metrics-grid">
+                <div className="metric-card">
+                  <dt className="metric-label">全长</dt>
+                  <dd className="metric-val">{officialSpecs.lengthM} m</dd>
+                </div>
+                <div className="metric-card">
+                  <dt className="metric-label">垂直落差</dt>
+                  <dd className="metric-val">{officialSpecs.verticalDropM} m</dd>
+                </div>
+                <div className="metric-card">
+                  <dt className="metric-label">最大坡度</dt>
+                  <dd className="metric-val">{officialSpecs.maxSlopeDeg}°</dd>
+                </div>
+              </dl>
+              <p className="run-metrics-note">
+                雪场分级：{DIFFICULTY_META[officialSpecs.difficulty].short}
+                {officialSpecs.mapCoverageIncomplete && '（全线）'}
+              </p>
+              {officialAttribution && (
+                <p className="run-metrics-note">
+                  参数来源：<a href={officialAttribution.metrics.url} target="_blank" rel="noopener noreferrer">
+                    {officialAttribution.metrics.source}
+                  </a>
+                  （发布 {officialAttribution.metrics.publishedAt}，核对 {officialAttribution.metrics.checkedAt}）<br />
+                  分级来源：{officialAttribution.difficulty.source}，核对 {officialAttribution.difficulty.checkedAt}
+                </p>
+              )}
+              {officialSpecs.mapCoverageIncomplete && (
+                <p className="run-metrics-note">地图线路未覆盖雪场全线；地图估算和剖面仅对应已绘制部分。</p>
+              )}
+              <h3 className="run-metrics-heading">地图估算</h3>
+            </>
+          )}
 
           <div className="metrics-grid">
             <div className="metric-card">

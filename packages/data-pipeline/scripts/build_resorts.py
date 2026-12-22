@@ -1511,8 +1511,8 @@ def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
     if overrides.get("widthAttribution"):
         resort_json["widthAttribution"] = overrides["widthAttribution"]
 
-    json_path = out_dir / "resort.json"
-    json_path.write_text(json.dumps(resort_json, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    apply_official_run_specs(resort_json, overrides)
+    write_resort_json(out_dir / "resort.json", resort_json)
 
     # Asset bundle stats for manifest (preserve satellite.webp if already baked)
     files_meta: dict[str, Any] = {}
@@ -1521,12 +1521,8 @@ def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
         fp = out_dir / fname
         if not fp.exists():
             continue
-        raw = fp.read_bytes()
-        total_bytes += len(raw)
-        files_meta[fname] = {
-            "bytes": len(raw),
-            "sha256": hashlib.sha256(raw).hexdigest()[:16],
-        }
+        files_meta[fname] = file_metadata(fp)
+        total_bytes += files_meta[fname]["bytes"]
 
     print(
         f"[build:{slug}] Done! runs={len(runs_out)} ({resort_json['summary']['totalRunLengthKm']}km), "
@@ -1552,6 +1548,61 @@ def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def apply_official_run_specs(resort: dict[str, Any], overrides: dict[str, Any]) -> None:
+    by_name = overrides.get("officialRunSpecsByName") or {}
+    runs = resort["runs"]
+    for run in runs:
+        run.pop("officialSpecs", None)
+    resort.pop("officialRunAttribution", None)
+    if not by_name:
+        return
+
+    resort["officialRunAttribution"] = overrides["officialRunAttribution"]
+    # Apply full-run specs only after aggregation, not to individual OpenSkiData features.
+    for name, config in by_name.items():
+        matches = [run for run in runs if run["nameZh"] == name]
+        if len(matches) != 1:
+            raise ValueError(f"{resort['id']}: expected one aggregate run named {name!r}, found {len(matches)}")
+        run = matches[0]
+        specs = dict(config)
+        if specs.pop("applyDifficultyToMap", False):
+            if specs.get("mapCoverageIncomplete"):
+                raise ValueError(f"{resort['id']}: cannot apply full-run difficulty to incomplete map run {name!r}")
+            difficulty = specs["difficulty"]
+            run["difficultyCn"] = DIFF_CN[difficulty]
+            run["difficulty"] = difficulty
+            for segment in run["segments"]:
+                segment["difficulty"] = difficulty
+        run["officialSpecs"] = specs
+
+
+def write_resort_json(path: Path, resort: dict[str, Any]) -> None:
+    path.write_text(json.dumps(resort, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+
+def file_metadata(path: Path) -> dict[str, Any]:
+    raw = path.read_bytes()
+    return {"bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()[:16]}
+
+
+def update_official_run_specs(slug: str) -> None:
+    overrides = yaml.safe_load((OVERRIDES_DIR / f"{slug}.yaml").read_text(encoding="utf-8"))
+    resort_path = OUT_ROOT / slug / "resort.json"
+    resort = json.loads(resort_path.read_text(encoding="utf-8"))
+    manifest_path = OUT_ROOT / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    entry = next((entry for entry in manifest["resorts"] if entry["id"] == slug), None)
+    if entry is None:
+        raise ValueError(f"{slug}: missing manifest entry")
+
+    apply_official_run_specs(resort, overrides)
+    write_resort_json(resort_path, resort)
+    entry["files"]["resort.json"] = file_metadata(resort_path)
+    entry["bundleBytes"] = sum(file["bytes"] for file in entry["files"].values())
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"[build:{slug}] Updated official run specs and manifest without rebuilding geometry.")
+
+
 ALL_RESORT_SLUGS = (
     "wanlong",
     "genting",
@@ -1575,6 +1626,13 @@ ALL_RESORT_SLUGS = (
 
 
 def main() -> None:
+    requested = sys.argv[1:]
+    if requested[:1] == ["--official-run-specs-only"]:
+        if len(requested) != 2 or requested[1] not in ALL_RESORT_SLUGS:
+            raise SystemExit("Usage: build_resorts.py --official-run-specs-only <resort-slug>")
+        update_official_run_specs(requested[1])
+        return
+
     raw_path = CACHE_DIR / "openskidata_resorts.json"
     if not raw_path.exists():
         legacy_path = CACHE_DIR / "chongli_openskidata.json"
@@ -1585,7 +1643,6 @@ def main() -> None:
     raw_bundle = json.loads(raw_path.read_text(encoding="utf-8"))
     OUT_ROOT.mkdir(parents=True, exist_ok=True)
 
-    requested = sys.argv[1:]
     if requested:
         target_slugs = requested
     else:
