@@ -33,15 +33,14 @@ describe('published Jikepulin run specs', () => {
     ['野卡峡道', 4741, 28, 1045, '高级', '5.85 km', '1032 m', '28.5°'],
   ])('shows separate official and map values for %s', (name, length, slope, drop, grade, mapLength, mapDrop, mapSlope) => {
     const { html } = renderRun(name);
-    const [official, estimate] = html.split('>地图估算</h3>');
-    expect(official).toContain('>雪场标称</h3>');
+    const [official, estimate] = html.split('>3D 线路</h3>');
+    expect(official).toContain('>全线数据</h3>');
     expect(official).toContain(`${length} m`);
     expect(official).toContain(`${slope}°`);
     expect(official).toContain(`${drop} m`);
     expect(official).toContain(`雪场分级：${grade}`);
-    expect(official).toContain('href="https://brj.gov.cn/lybej/006006/20260415/9e62eb15-9824-455e-847a-ee128358e4a6.html"');
-    expect(official).toContain('发布 2026-04-15，核对 2026-12-22');
-    expect(official).toContain('分级来源：吉克普林雪场现场雪道牌（牌面未标发布日期），核对 2026-12-22');
+    expect(html).not.toContain('参数来源');
+    expect(html).not.toContain('分级来源');
     expect(estimate).toContain(mapLength);
     expect(estimate).toContain(mapDrop);
     expect(estimate).toContain(mapSlope);
@@ -66,6 +65,6 @@ describe('published Jikepulin run specs', () => {
 
   it('does not display E3 specs on the shared Ganhu run', () => {
     const { html } = renderRun('干湖道');
-    expect(html).not.toContain('雪场标称');
+    expect(html).not.toContain('>全线数据</h3>');
   });
 });

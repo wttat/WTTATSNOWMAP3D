@@ -979,10 +979,6 @@ body,
   color: var(--text-secondary);
 }
 
-.run-metrics-note a {
-  color: inherit;
-}
-
 .elev-bar {
   margin-top: 8px;
   display: flex;

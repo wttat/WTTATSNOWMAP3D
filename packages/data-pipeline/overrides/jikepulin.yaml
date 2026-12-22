@@ -15,6 +15,8 @@ unnamedLiftLabels:
   chair_lift: "高速吊椅"
   magic_carpet: "教学区魔毯"
 runOverrides: {}
+# 雪场标称：officialRunSpecsByName 记录全线参数，数值来源是县政府，分级来源是现场牌。
+# 地图估算：metrics 和 profile 只基于已绘制的线路及 DEM，不使用全线参数。
 officialRunAttribution:
   metrics:
     source: 布尔津县政府《吉克普林》
