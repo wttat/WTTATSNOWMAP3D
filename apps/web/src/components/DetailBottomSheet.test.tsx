@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import publishedFulong from '../../public/resorts/fulong/resort.json?raw';
 import publishedResort from '../../public/resorts/jikepulin/resort.json?raw';
+import publishedWanlong from '../../public/resorts/wanlong/resort.json?raw';
 import { matchesDifficultyFilter } from '../engine/colors';
 import { useSkiMapStore } from '../store/useSkiMapStore';
 import type { ResortData } from '../types/resort';
@@ -20,12 +21,43 @@ vi.mock('../store/useSkiMapStore', async (importOriginal) => {
 
 const resort: ResortData = JSON.parse(publishedResort);
 
-function renderRun(nameZh: string) {
-  const run = resort.runs.find((run) => run.nameZh === nameZh);
+function renderRun(nameZh: string, data = resort) {
+  const run = data.runs.find((run) => run.nameZh === nameZh);
   if (!run) throw new Error(`Missing published run: ${nameZh}`);
-  useSkiMapStore.setState({ resortData: resort, selectedRunId: run.id });
+  useSkiMapStore.setState({ resortData: data, selectedRunId: run.id });
   return { run, html: renderToStaticMarkup(<DetailBottomSheet />) };
 }
+
+it('omits a published trail number in both the detail heading and compact preview', () => {
+  const { html } = renderRun('1 长龙道', JSON.parse(publishedWanlong));
+  expect(html).toContain('class="sheet-title">长龙道</h2>');
+  expect(html).toContain('class="sheet-preview-title">长龙道</strong>');
+  expect(html).not.toContain('1 长龙道');
+});
+
+it('opens run details with a separate collapse control targeting the profile and metrics', () => {
+  const { html } = renderRun('吉克普林道');
+  const toggle = html.match(/<button[^>]*aria-label="收起雪道详情"[^>]*>/)?.[0];
+  const panelId = toggle?.match(/aria-controls="([^"]+)"/)?.[1];
+  const [, panel] = html.split(`<div class="sheet-content" id="${panelId}">`);
+  expect(toggle).toContain('aria-expanded="true"');
+  expect(html).toContain('aria-label="关闭详情"');
+  expect(panel).toContain('3D 长度');
+  expect(panel).toContain('海拔与坡度剖面');
+});
+
+it.each([
+  ['可可托海道', '地图分级：初级道', '7.59 km', '26.9°', '7.4°'],
+  ['山楂道', '专家道', '976 m', '31.5°', '16.8°'],
+])('uses the mapped grade, length and both slopes in the compact preview of %s', (name, grade, length, max, avg) => {
+  const { html } = renderRun(name);
+  const preview = html.match(/<span class="sheet-preview"[^>]*hidden=""[^>]*>([\s\S]*?)<\/button>/)?.[1];
+  expect(preview).toContain(`class="sheet-preview-grade">（${grade}）</span>`);
+  expect(preview).toContain(`3D 长度 <strong>${length}</strong>`);
+  expect(preview).toContain(`最大 <strong>${max}</strong>`);
+  expect(preview).toContain(`均坡 <strong>${avg}</strong>`);
+  expect(preview).not.toContain('垂直落差');
+});
 
 describe('published Jikepulin run specs', () => {
   it.each([

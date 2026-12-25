@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getRunDisplayNames } from '../displayNames';
 import type { DifficultyFilter, ResortData } from '../types/resort';
 import { DIFFICULTY_META, getLiftMeta, matchesDifficultyFilter } from './colors';
 
@@ -162,7 +163,8 @@ export class LabelOverlayManager {
               : '';
       const subtext = `${tagPrefix}${run.metrics.maxSlopeDeg}°`;
       const dotColor = run.isPark ? '#f97316' : meta.hex;
-      const el = this.createPill(run.nameZh, subtext, dotColor, 'run', () => this.onSelectRun(run.id));
+      const { title } = getRunDisplayNames(run, resort.id);
+      const el = this.createPill(title, subtext, dotColor, 'run', () => this.onSelectRun(run.id));
       frag.appendChild(el);
       this.items.push({
         id: run.id,
@@ -172,7 +174,7 @@ export class LabelOverlayManager {
         minLength: run.metrics.length3dM,
         isMagicCarpet: false,
         el,
-        estWidth: Math.min(164, 48 + run.nameZh.length * 10 + tagPrefix.length * 9),
+        estWidth: Math.min(164, 48 + title.length * 10 + tagPrefix.length * 9),
         visible: false,
       });
     }

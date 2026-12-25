@@ -1,3 +1,11 @@
+const INTERNATIONAL_RESORT_IDS = [
+  'snoqualmie',
+  'stevens-pass',
+  'crystal-mountain',
+  'mt-baker',
+  'whistler-blackcomb',
+] as const;
+
 const RESORT_IDS = [
   'wanlong',
   'genting',
@@ -12,17 +20,17 @@ const RESORT_IDS = [
   'koktokay',
   'jiangjunshan',
   'silkroad',
-  'snoqualmie',
-  'stevens-pass',
-  'crystal-mountain',
-  'mt-baker',
-  'whistler-blackcomb',
+  ...INTERNATIONAL_RESORT_IDS,
 ] as const;
 
 export type ResortId = (typeof RESORT_IDS)[number];
 
 export function isResortId(value: unknown): value is ResortId {
   return RESORT_IDS.some((id) => id === value);
+}
+
+export function isInternationalResort(id: ResortId): boolean {
+  return INTERNATIONAL_RESORT_IDS.some((resortId) => resortId === id);
 }
 
 export type DifficultyLevel = 'novice' | 'easy' | 'intermediate' | 'advanced' | 'expert';

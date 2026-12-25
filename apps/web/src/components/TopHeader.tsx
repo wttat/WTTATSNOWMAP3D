@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { CableCar, Check, ChevronDown, ChevronRight, MapPin, Moon, Mountain, WifiOff } from 'lucide-react';
+import { getResortDisplayName } from '../displayNames';
 import { useSkiMapStore } from '../store/useSkiMapStore';
-import type { ResortId } from '../types/resort';
+import { isInternationalResort, type ResortId } from '../types/resort';
 
 interface ResortOption {
   id: ResortId;
@@ -78,10 +79,10 @@ const RESORT_REGIONS: ResortRegionGroup[] = [
     nameZh: '华盛顿州',
     subtitle: '喀斯喀特山脉',
     resorts: [
-      { id: 'snoqualmie', short: '斯诺夸尔米', nameZh: '斯诺夸尔米滑雪场', tagline: '阿尔彭塔尔与三大雪区 · 山口夜滑' },
-      { id: 'stevens-pass', short: '史蒂文斯', nameZh: '史蒂文斯山口滑雪场', tagline: '喀斯喀特山口 · 双侧地形与夜滑' },
-      { id: 'crystal-mountain', short: '水晶山', nameZh: '水晶山滑雪场', tagline: '雷尼尔山东侧 · 山顶观景缆车' },
-      { id: 'mt-baker', short: '贝克山', nameZh: '贝克山滑雪场', tagline: '北喀斯喀特 · 深雪与山脊地形' },
+      { id: 'snoqualmie', short: 'The Summit at Snoqualmie', nameZh: '斯诺夸尔米滑雪场', tagline: '阿尔彭塔尔与三大雪区 · 山口夜滑' },
+      { id: 'stevens-pass', short: 'Stevens Pass', nameZh: '史蒂文斯山口滑雪场', tagline: '喀斯喀特山口 · 双侧地形与夜滑' },
+      { id: 'crystal-mountain', short: 'Crystal Mountain', nameZh: '水晶山滑雪场', tagline: '雷尼尔山东侧 · 山顶观景缆车' },
+      { id: 'mt-baker', short: 'Mt. Baker Ski Area', nameZh: '贝克山滑雪场', tagline: '北喀斯喀特 · 深雪与山脊地形' },
     ],
   },
   {
@@ -90,7 +91,7 @@ const RESORT_REGIONS: ResortRegionGroup[] = [
     nameZh: '不列颠哥伦比亚省',
     subtitle: '海岸山脉',
     resorts: [
-      { id: 'whistler-blackcomb', short: '惠斯勒', nameZh: '惠斯勒黑梳山', tagline: '惠斯勒与黑梳两座山 · PEAK 2 PEAK 跨谷缆车' },
+      { id: 'whistler-blackcomb', short: 'Whistler Blackcomb', nameZh: '惠斯勒黑梳山', tagline: '惠斯勒与黑梳两座山 · PEAK 2 PEAK 跨谷缆车' },
     ],
   },
 ];
@@ -134,8 +135,13 @@ export function TopHeader() {
   const currentRegion = RESORT_REGIONS.find((region) => region.resorts.some((r) => r.id === currentResortId));
   const countryId = browsingCountryId ?? currentRegion?.countryId ?? RESORT_COUNTRIES[0].id;
   const visibleRegions = RESORT_REGIONS.filter((region) => region.countryId === countryId);
-  const currentShort =
-    currentRegion?.resorts.find((r) => r.id === currentResortId)?.short ?? resortData?.nameZh ?? '雪场';
+  const currentOption = currentRegion?.resorts.find((r) => r.id === currentResortId);
+  const currentEntry = resortData?.id === currentResortId
+    ? resortData
+    : manifest?.resorts.find((r) => r.id === currentResortId);
+  const currentName = currentEntry && isInternationalResort(currentResortId)
+    ? getResortDisplayName(currentEntry)
+    : currentOption?.short ?? (currentEntry ? getResortDisplayName(currentEntry) : '雪场');
   const readyResortIds = manifest
     ? new Set<ResortId>(manifest.resorts.map((m) => m.id))
     : DEFAULT_READY_IDS;
@@ -167,7 +173,7 @@ export function TopHeader() {
       >
         <span className="lg-resort-badge">
           <Mountain size={14} />
-          <strong>{currentShort}</strong>
+          <strong title={currentName}>{currentName}</strong>
           <ChevronDown size={14} className={`lg-chevron ${pickerOpen ? 'is-rotated' : ''}`} />
         </span>
 
@@ -231,7 +237,7 @@ export function TopHeader() {
                     </span>
                     <span className="lg-region-right">
                       {!isExpanded && activeResort && (
-                        <span className="lg-region-current">{activeResort.short}</span>
+                        <span className="lg-region-current" title={currentName}>{currentName}</span>
                       )}
                       <span className="lg-region-count">
                         {readyCount === region.resorts.length
@@ -260,7 +266,7 @@ export function TopHeader() {
                           >
                             <div className="lg-opt-top">
                               <span className="lg-opt-name">
-                                {item.short}
+                                {entry && isInternationalResort(item.id) ? getResortDisplayName(entry) : item.short}
                                 {entry?.nightSkiing && <Moon size={11} className="lg-opt-moon" />}
                               </span>
                               {active ? (

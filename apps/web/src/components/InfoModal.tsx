@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Check, Download, Share, X } from 'lucide-react';
 import { cacheResortForOffline } from '../bridge/assetLoader';
+import { getResortDisplayName } from '../displayNames';
 import { getLiftMeta } from '../engine/colors';
 import { useSkiMapStore } from '../store/useSkiMapStore';
 import type { LiftType } from '../types/resort';
@@ -37,6 +38,8 @@ export function InfoModal() {
 
   const isCached = Boolean(cachedResorts[currentResortId]);
   const currentEntry = manifest?.resorts.find((r) => r.id === currentResortId);
+  const resort = currentEntry ?? resortData;
+  const resortName = resort ? getResortDisplayName(resort) : '当前雪场';
 
   const handleCacheOffline = async () => {
     setCaching(true);
@@ -135,13 +138,13 @@ export function InfoModal() {
           >
             {isCached ? (
               <>
-                <Check size={15} /> {resortData?.nameZh ?? '当前雪场'} 已缓存可离线使用
+                <Check size={15} /> {resortName} 已缓存可离线使用
               </>
             ) : caching ? (
               '正在写入本地缓存…'
             ) : (
               <>
-                <Download size={15} /> 离线缓存 {resortData?.nameZh ?? '当前雪场'}
+                <Download size={15} /> 离线缓存 {resortName}
               </>
             )}
           </button>

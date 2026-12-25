@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Moon, Search, X } from 'lucide-react';
+import { getResortDisplayName, getRunDisplayNames } from '../displayNames';
 import { DIFFICULTY_META, getLiftMeta, slopeDegToHex } from '../engine/colors';
 import { useSkiMapStore } from '../store/useSkiMapStore';
 import { LiftTypeIcon } from './LiftTypeIcon';
@@ -33,6 +34,7 @@ export function DirectoryDrawer() {
         r.nameZh.toLowerCase().includes(q) ||
         r.nameEn.toLowerCase().includes(q) ||
         r.code.toLowerCase().includes(q) ||
+        getRunDisplayNames(r, resortData.id).title.toLowerCase().includes(q) ||
         tags.includes(q)
       );
     });
@@ -73,7 +75,7 @@ export function DirectoryDrawer() {
       <div className="drawer-panel" onClick={(e) => e.stopPropagation()}>
         <div className="drawer-head">
           <div>
-            <h3>{resortData.nameZh} · 雪道与缆车清单</h3>
+            <h3>{getResortDisplayName(resortData)} · 雪道与缆车清单</h3>
             <p className="drawer-sub">{resortData.tagline}</p>
           </div>
           <button type="button" className="icon-close" onClick={() => setDirectoryOpen(false)} aria-label="关闭清单">
@@ -150,7 +152,7 @@ export function DirectoryDrawer() {
                     />
                     <div className="dir-main">
                       <div className="dir-name">
-                        {run.nameZh}
+                        {getRunDisplayNames(run, resortData.id).title}
                         {run.isPark && <span className="dir-tag is-park">公园</span>}
                         {run.grooming === 'ungroomed' && <span className="dir-tag is-ungroomed">不压雪</span>}
                         {run.grooming === 'backcountry' && <span className="dir-tag is-bc">野雪</span>}

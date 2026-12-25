@@ -74,6 +74,10 @@ export function slopeDegToHex(slopeDeg: number): string {
   return `#${((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1)}`;
 }
 
+export function getSlopeAccentColor(slopeHex: string): string {
+  return `color-mix(in srgb, ${slopeHex} 40%, var(--text-primary))`;
+}
+
 export function slopeDegToRgbUnit(slopeDeg: number): [number, number, number] {
   const [r, g, b] = slopeDegToRgb255(slopeDeg);
   return [r / 255, g / 255, b / 255];
