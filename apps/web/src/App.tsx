@@ -9,6 +9,7 @@ import { SkiMapCanvas } from './components/SkiMapCanvas';
 import { SunControlBar } from './components/SunControlBar';
 import { TopHeader } from './components/TopHeader';
 import { WeatherForecastDock } from './components/WeatherForecastDock';
+import { getResortDisplayName } from './displayNames';
 import { useSkiMapStore } from './store/useSkiMapStore';
 
 const SKI_LOADING_QUIPS: readonly string[] = [
@@ -66,8 +67,8 @@ export function App() {
     return () => window.clearInterval(timer);
   }, [loading, currentResortId]);
 
-  const loadingResortName =
-    manifest?.resorts.find((r) => r.id === currentResortId)?.nameZh ?? '3D 雪场';
+  const loadingResort = manifest?.resorts.find((r) => r.id === currentResortId);
+  const loadingResortName = loadingResort ? getResortDisplayName(loadingResort) : '3D 雪场';
   const loadedMb = (loadProgress.loadedBytes / (1024 * 1024)).toFixed(2);
   const totalMb = (loadProgress.totalBytes / (1024 * 1024)).toFixed(2);
   const currentQuip = SKI_LOADING_QUIPS[quipIndex];

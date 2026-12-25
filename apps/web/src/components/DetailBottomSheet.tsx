@@ -1,7 +1,8 @@
-import { useMemo } from 'react';
-import { Flame, Moon, Mountain, Ruler, Shield, Sun, TrendingDown, Users, X } from 'lucide-react';
+import { useId, useMemo, useState } from 'react';
+import { ChevronDown, ChevronUp, Flame, Moon, Mountain, Ruler, Shield, Sun, TrendingDown, Users, X } from 'lucide-react';
+import { getRunDisplayNames } from '../displayNames';
 import { sampleActiveTerrainHeight } from '../engine/activeTerrainSampler';
-import { DIFFICULTY_META, getLiftMeta, slopeDegToHex } from '../engine/colors';
+import { DIFFICULTY_META, getLiftMeta, getSlopeAccentColor, slopeDegToHex } from '../engine/colors';
 import { computeRunSunExposure, computeSolarPosition, formatHourHHMM } from '../engine/solar';
 import { getResortLocalTime } from '../resortTime';
 import { useSkiMapStore } from '../store/useSkiMapStore';
@@ -9,8 +10,19 @@ import { LiftTypeIcon } from './LiftTypeIcon';
 import { ProfileChart } from './ProfileChart';
 
 export function DetailBottomSheet() {
-  const resortData = useSkiMapStore((s) => s.resortData);
   const selectedRunId = useSkiMapStore((s) => s.selectedRunId);
+  return <SelectedDetailSheet key={selectedRunId} selectedRunId={selectedRunId} />;
+}
+
+function formatTrackLength(meters: number): string {
+  return meters >= 1000 ? `${(meters / 1000).toFixed(2)} km` : `${meters} m`;
+}
+
+function SelectedDetailSheet({ selectedRunId }: { selectedRunId: string | null }) {
+  const [collapsed, setCollapsed] = useState(false);
+  const runDetailsId = useId();
+  const runPreviewId = useId();
+  const resortData = useSkiMapStore((s) => s.resortData);
   const selectedLiftId = useSkiMapStore((s) => s.selectedLiftId);
   const selectedGladeId = useSkiMapStore((s) => s.selectedGladeId);
   const sunMode = useSkiMapStore((s) => s.sunMode);
@@ -70,69 +82,112 @@ export function DetailBottomSheet() {
 
   if (!resortData || (!selectedRun && !selectedLift && !selectedGlade)) return null;
 
-  return (
-    <section className="bottom-sheet lg-surface" aria-label="雪道或缆车详情">
-      <div className="sheet-handle" />
+  const runNames = selectedRun && getRunDisplayNames(selectedRun, resortData.id);
 
-      {selectedRun && (
-        <div className="sheet-content">
-          <div className="sheet-head">
+  return (
+    <section
+      className={`bottom-sheet lg-surface${selectedRun ? ' is-run' : ''}${collapsed ? ' is-collapsed' : ''}`}
+      aria-label="雪道或缆车详情"
+    >
+      {!selectedRun && <div className="sheet-handle" />}
+
+      {selectedRun && runNames && (
+        <div className="sheet-head">
+          {!collapsed && (
             <div className="sheet-title-wrap">
-              <div className="badge-row">
-                <span
-                  className="diff-badge"
-                  style={{
-                    backgroundColor: (DIFFICULTY_META[selectedRun.difficulty] ?? DIFFICULTY_META.intermediate).hex,
-                  }}
-                >
-                  {hasDifferentOfficialDifficulty && '地图分级：'}
-                  {selectedRun.difficultyCn}
-                </span>
-                {selectedRun.isPark && <span className="park-badge">地形公园</span>}
-                {selectedRun.grooming === 'ungroomed' && (
-                  <span className="groom-badge is-ungroomed">道内不压雪</span>
-                )}
-                {selectedRun.grooming === 'backcountry' && (
-                  <span className="groom-badge is-bc">野雪·道外</span>
-                )}
-                {selectedRun.grooming === 'mogul' && (
-                  <span className="groom-badge is-mogul">蘑菇道</span>
-                )}
-                {selectedRun.grooming === 'classic' && !selectedRun.isPark && (
-                  <span className="groom-badge is-classic">压雪道</span>
-                )}
-                {selectedRun.isConnection && <span className="seg-badge">连接道</span>}
-                {selectedRun.isLit && (
-                  <span className="lit-badge">
-                    <Moon size={11} /> 夜场灯光
-                  </span>
-                )}
-                {sunExposure && (
-                  <button
-                    type="button"
-                    className={`sun-exp-badge is-${sunExposure.status}`}
-                    onClick={() => {
-                      setSunHour(sunExposure.targetHour);
-                      setSunMode(true);
-                      clearSelection();
-                    }}
-                    title="点击进入 3D 太阳光影模拟"
-                  >
-                    <Sun size={11} /> {sunExposure.prefix} {sunExposure.label}
-                  </button>
-                )}
-                {selectedRun.segments.length > 1 && (
-                  <span className="seg-badge">{selectedRun.segments.length} 段组合</span>
-                )}
-              </div>
-              <h2 className="sheet-title">{selectedRun.nameZh}</h2>
-              {selectedRun.nameEn && <p className="sheet-subtitle">{selectedRun.nameEn}</p>}
+              <h2 className="sheet-title">{runNames.title}</h2>
+              {runNames.subtitle && <p className="sheet-subtitle">{runNames.subtitle}</p>}
             </div>
+          )}
+          <div className="sheet-actions">
+            <button
+              type="button"
+              className="sheet-toggle"
+              onClick={() => setCollapsed((prev) => !prev)}
+              aria-controls={runDetailsId}
+              aria-expanded={!collapsed}
+              aria-label={collapsed ? '还原雪道详情' : '收起雪道详情'}
+              aria-describedby={collapsed ? runPreviewId : undefined}
+              title={collapsed ? '还原雪道详情' : undefined}
+            >
+              <span className="sheet-preview" id={runPreviewId} hidden={!collapsed}>
+                <span className="sheet-preview-heading">
+                  <strong className="sheet-preview-title">{runNames.title}</strong>
+                  <span className="sheet-preview-grade">
+                    （{hasDifferentOfficialDifficulty && '地图分级：'}{selectedRun.difficultyCn}）
+                  </span>
+                </span>
+                <span className="sheet-preview-stats">
+                  <span className="is-length">3D 长度 <strong>{formatTrackLength(selectedRun.metrics.length3dM)}</strong></span>
+                  <span className="is-max-slope">最大 <strong>{selectedRun.metrics.maxSlopeDeg}°</strong></span>
+                  <span className="is-avg-slope">均坡 <strong>{selectedRun.metrics.avgSlopeDeg}°</strong></span>
+                </span>
+              </span>
+              {collapsed ? (
+                <ChevronUp size={16} aria-hidden="true" />
+              ) : (
+                <>
+                  <ChevronDown size={16} aria-hidden="true" /> 收起
+                </>
+              )}
+            </button>
             <button type="button" className="icon-close" onClick={clearSelection} aria-label="关闭详情">
               <X size={18} />
             </button>
           </div>
+        </div>
+      )}
 
+      {/* Keep the profile mounted so minimizing does not interrupt an active flythrough. */}
+      {selectedRun && (
+        <div className="sheet-content" id={runDetailsId} hidden={collapsed}>
+          <div className="badge-row run-badges">
+            <span
+              className="diff-badge"
+              style={{
+                backgroundColor: (DIFFICULTY_META[selectedRun.difficulty] ?? DIFFICULTY_META.intermediate).hex,
+              }}
+            >
+              {hasDifferentOfficialDifficulty && '地图分级：'}
+              {selectedRun.difficultyCn}
+            </span>
+            {selectedRun.isPark && <span className="park-badge">地形公园</span>}
+            {selectedRun.grooming === 'ungroomed' && (
+              <span className="groom-badge is-ungroomed">道内不压雪</span>
+            )}
+            {selectedRun.grooming === 'backcountry' && (
+              <span className="groom-badge is-bc">野雪·道外</span>
+            )}
+            {selectedRun.grooming === 'mogul' && (
+              <span className="groom-badge is-mogul">蘑菇道</span>
+            )}
+            {selectedRun.grooming === 'classic' && !selectedRun.isPark && (
+              <span className="groom-badge is-classic">压雪道</span>
+            )}
+            {selectedRun.isConnection && <span className="seg-badge">连接道</span>}
+            {selectedRun.isLit && (
+              <span className="lit-badge">
+                <Moon size={11} /> 夜场灯光
+              </span>
+            )}
+            {sunExposure && (
+              <button
+                type="button"
+                className={`sun-exp-badge is-${sunExposure.status}`}
+                onClick={() => {
+                  setSunHour(sunExposure.targetHour);
+                  setSunMode(true);
+                  clearSelection();
+                }}
+                title="点击进入 3D 太阳光影模拟"
+              >
+                <Sun size={11} /> {sunExposure.prefix} {sunExposure.label}
+              </button>
+            )}
+            {selectedRun.segments.length > 1 && (
+              <span className="seg-badge">{selectedRun.segments.length} 段组合</span>
+            )}
+          </div>
           {officialSpecs && (
             <>
               <h3 className="run-metrics-heading">全线数据</h3>
@@ -166,9 +221,7 @@ export function DetailBottomSheet() {
                 <Ruler size={12} /> 3D 长度
               </span>
               <strong className="metric-val">
-                {selectedRun.metrics.length3dM >= 1000
-                  ? `${(selectedRun.metrics.length3dM / 1000).toFixed(2)} km`
-                  : `${selectedRun.metrics.length3dM} m`}
+                {formatTrackLength(selectedRun.metrics.length3dM)}
               </strong>
             </div>
 
@@ -185,7 +238,7 @@ export function DetailBottomSheet() {
               </span>
               <strong
                 className="metric-val"
-                style={{ color: slopeDegToHex(selectedRun.metrics.avgSlopeDeg) }}
+                style={{ color: getSlopeAccentColor(slopeDegToHex(selectedRun.metrics.avgSlopeDeg)) }}
               >
                 {selectedRun.metrics.avgSlopeDeg}°
                 <small> ({selectedRun.metrics.avgSlopePct}%)</small>
@@ -198,7 +251,7 @@ export function DetailBottomSheet() {
               </span>
               <strong
                 className="metric-val"
-                style={{ color: slopeDegToHex(selectedRun.metrics.maxSlopeDeg) }}
+                style={{ color: getSlopeAccentColor(slopeDegToHex(selectedRun.metrics.maxSlopeDeg)) }}
               >
                 {selectedRun.metrics.maxSlopeDeg}°
                 <small> ({selectedRun.metrics.maxSlopePct}%)</small>
@@ -287,9 +340,7 @@ export function DetailBottomSheet() {
             <div className="metric-card">
               <span className="metric-label">斜距长度</span>
               <strong className="metric-val">
-                {selectedLift.metrics.length3dM >= 1000
-                  ? `${(selectedLift.metrics.length3dM / 1000).toFixed(2)} km`
-                  : `${selectedLift.metrics.length3dM} m`}
+                {formatTrackLength(selectedLift.metrics.length3dM)}
               </strong>
             </div>
             <div className="metric-card">
@@ -370,7 +421,7 @@ export function DetailBottomSheet() {
                       onClick={() => selectRun(rid)}
                     >
                       <span className="chip-dot" style={{ backgroundColor: diffHex }} />
-                      {run.nameZh}
+                      {getRunDisplayNames(run, resortData.id).title}
                     </button>
                   );
                 })}
@@ -449,7 +500,8 @@ export function DetailBottomSheet() {
               <div className="related-chips">
                 {selectedGlade.adjacentRuns.map((rName) => {
                   const run = resortData.runs.find((r) => r.nameZh === rName);
-                  if (!run) return <span key={rName} className="related-chip">{rName}</span>;
+                  const { title } = getRunDisplayNames(run ?? { code: '', nameZh: rName, nameEn: '' }, resortData.id);
+                  if (!run) return <span key={rName} className="related-chip">{title}</span>;
                   const diffHex = (DIFFICULTY_META[run.difficulty] ?? DIFFICULTY_META.intermediate).hex;
                   return (
                     <button
@@ -459,7 +511,7 @@ export function DetailBottomSheet() {
                       onClick={() => selectRun(run.id)}
                     >
                       <span className="chip-dot" style={{ backgroundColor: diffHex }} />
-                      {run.nameZh}
+                      {title}
                     </button>
                   );
                 })}

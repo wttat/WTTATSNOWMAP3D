@@ -627,7 +627,9 @@ def has_cjk(s: str) -> bool:
     return any("\u4e00" <= ch <= "\u9fff" for ch in s)
 
 
-def parse_bilingual_name(raw_name: str | None) -> tuple[str, str, str]:
+def parse_bilingual_name(
+    raw_name: str | None, *, preserve_english_name: bool = False
+) -> tuple[str, str, str]:
     """Return (code, nameZh, nameEn) from OpenSkiData composite name strings."""
     if not raw_name or not raw_name.strip():
         return "", "", ""
@@ -649,7 +651,9 @@ def parse_bilingual_name(raw_name: str | None) -> tuple[str, str, str]:
     elif re.match(r"^[A-Za-z]\d+$", zh):
         code = zh.upper()
 
-    if en:
+    if preserve_english_name:
+        en = en if zh_parts else raw_name.strip()
+    elif en:
         m_en = re.match(r"^([A-Za-z]?\d+[A-Za-z]?)\s*(?:[-–—]\s*|\s+)?(.*)$", en)
         if m_en and m_en.group(2).strip():
             en = m_en.group(2).strip()
@@ -806,7 +810,7 @@ def build_lift_3d(
     ov = lift_ov_map.get(raw_name, {}) if raw_name else {}
     lift_type = ov.get("type") or props.get("liftType") or "chair_lift"
 
-    code, name_zh, name_en = parse_bilingual_name(raw_name)
+    code, name_zh, name_en = parse_bilingual_name(raw_name, preserve_english_name=preserve_english_name)
     if code and name_zh and not name_zh.upper().startswith(code.upper()):
         # Preserve leading lift numbers like "3索 黄缆", "1号箱式缆车", "1号"
         sep = "" if name_zh[0] in ("号", "索", "线") else " "
@@ -1104,6 +1108,7 @@ def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
     run_widths_by_code = {str(k).upper(): float(v) for k, v in (overrides.get("runWidthsByCode") or {}).items()}
     grouped_runs: dict[str, list[dict[str, Any]]] = {}
     unnamed_run_idx = 0
+    preserve_english_name = slug in ENGLISH_NAME_RESORT_SLUGS
 
     for feat in raw_runs:
         props = feat["properties"]
@@ -1603,6 +1608,15 @@ def update_official_run_specs(slug: str) -> None:
     print(f"[build:{slug}] Updated official run specs and manifest without rebuilding geometry.")
 
 
+ENGLISH_NAME_RESORT_SLUGS = (
+    "snoqualmie",
+    "stevens-pass",
+    "crystal-mountain",
+    "mt-baker",
+    "whistler-blackcomb",
+)
+
+
 ALL_RESORT_SLUGS = (
     "wanlong",
     "genting",
@@ -1617,11 +1631,7 @@ ALL_RESORT_SLUGS = (
     "koktokay",
     "jiangjunshan",
     "silkroad",
-    "snoqualmie",
-    "stevens-pass",
-    "crystal-mountain",
-    "mt-baker",
-    "whistler-blackcomb",
+    *ENGLISH_NAME_RESORT_SLUGS,
 )
 
 

@@ -3,10 +3,13 @@ import { matchTrailOrLift } from './geolocation';
 import type { ResortData } from '../types/resort';
 
 const mockResort = {
+  id: 'wanlong',
   runs: [
     {
       id: 'run-gold',
+      code: '7',
       nameZh: '7 金龙道',
+      nameEn: 'Golden Dragon',
       segments: [
         {
           difficulty: 'advanced',
@@ -35,7 +38,7 @@ describe('trail-level GPS spatial matcher', () => {
     const m = matchTrailOrLift(4, 50, mockResort, -3.0);
     expect(m.kind).toBe('run');
     expect(m.id).toBe('run-gold');
-    expect(m.name).toBe('7 金龙道');
+    expect(m.name).toBe('金龙道');
     expect(m.slopeDeg).toBe(20.0);
     expect(m.distanceM).toBe(4);
   });
@@ -50,7 +53,7 @@ describe('trail-level GPS spatial matcher', () => {
   it('reports nearby when 40-120m away and off_piste beyond 120m', () => {
     const near = matchTrailOrLift(80, 50, mockResort, 0);
     expect(near.kind).toBe('nearby');
-    expect(near.name).toBe('7 金龙道');
+    expect(near.name).toBe('金龙道');
 
     const far = matchTrailOrLift(300, 50, mockResort, 0);
     expect(far.kind).toBe('off_piste');

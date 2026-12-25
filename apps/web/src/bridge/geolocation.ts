@@ -1,5 +1,6 @@
+import { getResortDisplayName, getRunDisplayNames } from '../displayNames';
 import { latLonToLocalScene } from '../engine/projection';
-import type { GpsPositionState, ResortData } from '../types/resort';
+import type { GpsPositionState, ResortData, SkiRun } from '../types/resort';
 
 export interface SpatialMatch {
   kind: 'run' | 'lift' | 'nearby' | 'off_piste';
@@ -40,7 +41,7 @@ export function matchTrailOrLift(
   resort: ResortData,
   verticalTrendM = 0
 ): SpatialMatch {
-  let bestRun: { id: string; name: string; distM: number; y: number; slopeDeg: number } | null = null;
+  let bestRun: { run: SkiRun; distM: number; y: number; slopeDeg: number } | null = null;
 
   for (const run of resort.runs) {
     for (const seg of run.segments) {
@@ -51,8 +52,7 @@ export function matchTrailOrLift(
         const { distM, t } = projectPointToSegment2D(x, z, a[0], a[2], b[0], b[2]);
         if (!bestRun || distM < bestRun.distM) {
           bestRun = {
-            id: run.id,
-            name: run.nameZh,
+            run,
             distM,
             y: a[1] + (b[1] - a[1]) * t,
             slopeDeg: Number((a[4] + (b[4] - a[4]) * t).toFixed(1)),
@@ -95,22 +95,11 @@ export function matchTrailOrLift(
     };
   }
 
-  if (bestRun && bestRun.distM <= 38) {
-    return {
-      kind: 'run',
-      id: bestRun.id,
-      name: bestRun.name,
-      slopeDeg: bestRun.slopeDeg,
-      distanceM: Math.round(bestRun.distM),
-      snappedY: bestRun.y,
-    };
-  }
-
   if (bestRun && bestRun.distM <= 120) {
     return {
-      kind: 'nearby',
-      id: bestRun.id,
-      name: bestRun.name,
+      kind: bestRun.distM <= 38 ? 'run' : 'nearby',
+      id: bestRun.run.id,
+      name: getRunDisplayNames(bestRun.run, resort.id).title,
       slopeDeg: bestRun.slopeDeg,
       distanceM: Math.round(bestRun.distM),
       snappedY: bestRun.y,
@@ -158,6 +147,7 @@ export function startBrowserGeolocation(
 
   onUpdate({ status: 'locating', message: '正在获取雪道级高精度 GPS…' });
 
+  const resortName = getResortDisplayName(resort);
   let latestHeadingDeg: number | null = null;
   let lastElevM: number | null = null;
   let hasCentered = false;
@@ -200,7 +190,7 @@ export function startBrowserGeolocation(
           lng: longitude,
           altitude,
           accuracy,
-          message: `当前位置不在${resort.nameZh}范围内（精度 ±${Math.round(accuracy)}m）`,
+          message: `当前位置不在${resortName}范围内（精度 ±${Math.round(accuracy)}m）`,
         };
         onUpdate(latestState);
         return;
@@ -216,7 +206,7 @@ export function startBrowserGeolocation(
         (typeof heading === 'number' && Number.isFinite(heading) ? Math.round(heading) : null);
 
       const accText = accuracy <= 35 ? `±${Math.round(accuracy)}m` : `弱信号 ±${Math.round(accuracy)}m`;
-      let message = `已定位至${resort.nameZh}（${accText}）`;
+      let message = `已定位至${resortName}（${accText}）`;
       if (match.kind === 'run' && match.name) {
         message = `正在滑 · ${match.name}${match.slopeDeg !== undefined ? `（坡度 ${match.slopeDeg}°）` : ''} · ${accText}`;
       } else if (match.kind === 'lift' && match.name) {

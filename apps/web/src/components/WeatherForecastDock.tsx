@@ -19,6 +19,7 @@ import {
   type ResortWeatherData,
   type WeatherIconKind,
 } from '../bridge/weather';
+import { getResortDisplayName } from '../displayNames';
 import { getResortLocalTime } from '../resortTime';
 import { useSkiMapStore } from '../store/useSkiMapStore';
 
@@ -98,6 +99,7 @@ export function WeatherForecastDock() {
   // Hide dock automatically while a run/lift/glade detail sheet or solar control bar is open
   if (!resortData || selectedRunId || selectedLiftId || selectedGladeId || sunPanelOpen) return null;
 
+  const resortName = getResortDisplayName(resortData);
   const active = weather ? weather[level] : null;
   const total7dSnow = active
     ? Number(active.daily.reduce((sum, d) => sum + d.snowfallCm, 0).toFixed(1))
@@ -131,21 +133,21 @@ export function WeatherForecastDock() {
       <div className="wx-dock-collapsed">
         <button
           type="button"
-          className="wx-pill-toggle lg-surface-dark"
+          className="wx-pill-toggle lg-surface"
           onClick={() => setCollapsed(false)}
           aria-label="展开未来7天天气预报"
         >
           {active ? (
             <>
               <WeatherGlyph icon={active.icon} size={15} />
-              <span>
+              <span className="wx-pill-summary">
                 {level === 'summit' ? '山顶' : '山脚'} {active.tempC}°C · {active.windDirZh} 阵风
                 {active.windGustBeaufort}级
               </span>
               {total7dSnow > 0 && <span className="wx-snow-pill">7日雪 {total7dSnow}cm</span>}
             </>
           ) : (
-            <span>未来 7 天天气预报</span>
+            <span className="wx-pill-summary">未来 7 天天气预报</span>
           )}
           <ChevronUp size={15} />
         </button>
@@ -154,7 +156,7 @@ export function WeatherForecastDock() {
   }
 
   return (
-    <section className="wx-dock lg-surface-dark" aria-label={`${resortData.nameZh}未来一周天气预报`}>
+    <section className="wx-dock lg-surface" aria-label={`${resortName}未来一周天气预报`}>
       <div className="wx-header">
         <div className="wx-current-summary">
           {active ? (
@@ -175,7 +177,7 @@ export function WeatherForecastDock() {
               {total7dSnow > 0 && <span className="wx-snow-pill">7日新雪 {total7dSnow}cm</span>}
             </>
           ) : loading ? (
-            <span className="wx-status">正在获取 {resortData.nameZh} 气象…</span>
+            <span className="wx-status">正在获取 {resortName} 气象…</span>
           ) : (
             <button type="button" className="wx-retry-btn" onClick={handleRetry}>
               <RefreshCw size={12} /> {error ?? '天气暂不可用'}，点击重试

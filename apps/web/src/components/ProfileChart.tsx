@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pause, Play } from 'lucide-react';
 import { sampleProfileAtDistance } from '../engine/cameraMath';
-import { slopeDegToHex } from '../engine/colors';
+import { getSlopeAccentColor, slopeDegToHex } from '../engine/colors';
 import {
   scrubProfileDistance,
   startProfileFlythrough,
@@ -117,7 +117,7 @@ export function ProfileChart({ profile }: ProfileChartProps) {
       if (hint) hint.style.display = 'none';
       if (readout) {
         readout.style.display = '';
-        readout.innerHTML = `${Math.round(sample.distM)}m · ${Math.round(sample.elevM)}m · <strong style="color:${color}">${sample.slopeDeg.toFixed(1)}° (${pct}%)</strong>`;
+        readout.innerHTML = `${Math.round(sample.distM)}m · ${Math.round(sample.elevM)}m · <strong style="color:${getSlopeAccentColor(color)}">${sample.slopeDeg.toFixed(1)}° (${pct}%)</strong>`;
       }
     },
     [chart, profile]
