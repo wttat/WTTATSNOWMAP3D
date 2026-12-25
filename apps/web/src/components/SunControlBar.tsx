@@ -95,7 +95,7 @@ export function SunControlBar() {
   const risePct = Math.max(4, Math.min(96, ((schedule.sunriseHour - sliderMin) / (sliderMax - sliderMin)) * 100));
   const noonPct = Math.max(18, Math.min(82, ((schedule.solarNoonHour - sliderMin) / (sliderMax - sliderMin)) * 100));
   const setPct = Math.max(4, Math.min(96, ((schedule.sunsetHour - sliderMin) / (sliderMax - sliderMin)) * 100));
-  const trackGradient = `linear-gradient(90deg, #1e1b4b 0%, #312e81 ${Math.max(2, risePct - 5).toFixed(1)}%, #f97316 ${risePct.toFixed(1)}%, #fde047 ${noonPct.toFixed(1)}%, #f97316 ${setPct.toFixed(1)}%, #312e81 ${Math.min(98, setPct + 5).toFixed(1)}%, #1e1b4b 100%)`;
+  const trackGradient = `linear-gradient(90deg, #64748b 0%, #818cf8 ${Math.max(2, risePct - 5).toFixed(1)}%, #fb923c ${risePct.toFixed(1)}%, #fde68a ${noonPct.toFixed(1)}%, #fb923c ${setPct.toFixed(1)}%, #818cf8 ${Math.min(98, setPct + 5).toFixed(1)}%, #64748b 100%)`;
 
   const handleResetNoon = () => {
     setSunPlaying(false);
@@ -105,7 +105,7 @@ export function SunControlBar() {
   const dayTabs = resortWeather?.summit.daily.slice(0, 5) ?? [];
 
   return (
-    <section className="sun-dock lg-surface-dark" aria-label="太阳光影与阴阳坡模拟">
+    <section className="sun-dock lg-surface" aria-label="太阳光影与阴阳坡模拟">
       <div className="sun-head">
         <div className="sun-time-group">
           <Sun size={16} className="sun-ic" />
@@ -168,7 +168,8 @@ export function SunControlBar() {
               <button
                 key={d.date}
                 type="button"
-                className={`sun-day-pill ${active ? 'is-active' : ''}`}
+                className="sun-day-pill"
+                aria-pressed={active}
                 onClick={() => setSunDateIso(d.date)}
               >
                 {d.dayLabel} {d.dateShort}
