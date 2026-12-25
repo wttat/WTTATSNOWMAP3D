@@ -812,7 +812,8 @@ body,
 
 /* Inset Liquid Glass docks */
 .bottom-sheet,
-.wx-dock {
+.wx-dock,
+.sun-dock {
   position: absolute;
   left: 10px;
   right: 10px;
@@ -832,7 +833,8 @@ body,
 }
 
 .bottom-sheet.is-run,
-.wx-dock {
+.wx-dock,
+.sun-dock {
   --dock-card-bg: rgba(255, 255, 255, 0.56);
   --dock-card-border: rgba(255, 255, 255, 0.65);
   max-width: 600px;
@@ -841,7 +843,7 @@ body,
   color: var(--text-primary);
 }
 
-.app-shell[data-theme='night'] :is(.bottom-sheet.is-run, .wx-dock) {
+.app-shell[data-theme='night'] :is(.bottom-sheet.is-run, .wx-dock, .sun-dock) {
   --dock-card-bg: rgba(255, 255, 255, 0.08);
   --dock-card-border: rgba(255, 255, 255, 0.14);
   color-scheme: dark;
@@ -1032,7 +1034,8 @@ body,
 
 .icon-close,
 .sheet-toggle,
-.wx-collapse-btn {
+.wx-collapse-btn,
+.sun-icon-btn {
   flex-shrink: 0;
   height: 30px;
   border-radius: var(--radius-pill);
@@ -1107,7 +1110,9 @@ body,
 .sheet-toggle:focus-visible,
 .sheet-actions .icon-close:focus-visible,
 .wx-pill-toggle:focus-visible,
-.wx-collapse-btn:focus-visible {
+.wx-collapse-btn:focus-visible,
+.sun-icon-btn:focus-visible,
+.sun-day-pill:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
@@ -1743,14 +1748,21 @@ body,
 }
 
 .wx-dock,
-.wx-pill-toggle {
-  --wx-blue: #075985;
-  --wx-gold: #92400e;
+.wx-pill-toggle,
+.sun-dock {
+  --dock-blue: #075985;
+  --dock-amber: #92400e;
+  --dock-uv-low: #166534;
+  --dock-uv-high: #9a3412;
+  --dock-uv-extreme: #991b1b;
 }
 
-.app-shell[data-theme='night'] :is(.wx-dock, .wx-pill-toggle) {
-  --wx-blue: #bae6fd;
-  --wx-gold: #fde68a;
+.app-shell[data-theme='night'] :is(.wx-dock, .wx-pill-toggle, .sun-dock) {
+  --dock-blue: #bae6fd;
+  --dock-amber: #fde68a;
+  --dock-uv-low: #86efac;
+  --dock-uv-high: #fdba74;
+  --dock-uv-extreme: #fca5a5;
 }
 
 .wx-pill-toggle {
@@ -1780,19 +1792,14 @@ body,
 }
 
 .wx-dock {
-  --wx-uv-low: #166534;
-  --wx-uv-high: #9a3412;
-  --wx-uv-extreme: #991b1b;
   z-index: 24;
+}
+
+.wx-dock,
+.sun-dock {
   display: flex;
   flex-direction: column;
   gap: 8px;
-}
-
-.app-shell[data-theme='night'] .wx-dock {
-  --wx-uv-low: #86efac;
-  --wx-uv-high: #fdba74;
-  --wx-uv-extreme: #fca5a5;
 }
 
 .wx-header {
@@ -1827,7 +1834,7 @@ body,
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  color: var(--wx-blue);
+  color: var(--dock-blue);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1836,7 +1843,7 @@ body,
   border-radius: 999px;
   background: rgba(56, 189, 248, 0.24);
   border: 1px solid rgba(125, 211, 252, 0.5);
-  color: var(--wx-blue);
+  color: var(--dock-blue);
   font-size: 10px;
   font-weight: 700;
 }
@@ -1874,7 +1881,8 @@ body,
   padding: 2px;
 }
 
-.wx-elev-btn {
+.wx-elev-btn,
+.sun-day-pill {
   border: none;
   background: transparent;
   color: var(--text-secondary);
@@ -1887,7 +1895,8 @@ body,
   transition: background 0.16s ease, color 0.16s ease;
 }
 
-.wx-elev-btn.is-active {
+.wx-elev-btn.is-active,
+.sun-day-pill[aria-pressed='true'] {
   background: rgba(255, 255, 255, 0.94);
   color: #0f172a;
 }
@@ -1905,6 +1914,7 @@ body,
 
 .wx-day-card,
 .wx-hour-card,
+.sun-advice,
 .bottom-sheet.is-run :is(.metric-card, .profile-section) {
   border-radius: 14px;
   background: var(--dock-card-bg);
@@ -1963,7 +1973,7 @@ body,
 
 .wx-ic.sun,
 .wx-ic.partly {
-  color: var(--wx-gold);
+  color: var(--dock-amber);
 }
 
 .wx-ic.cloud {
@@ -1972,7 +1982,7 @@ body,
 
 .wx-ic.snow,
 .wx-ic.rain {
-  color: var(--wx-blue);
+  color: var(--dock-blue);
 }
 
 .wx-day-temps {
@@ -2002,7 +2012,7 @@ body,
 
 .wx-day-snow {
   font-size: 10px;
-  color: var(--wx-blue);
+  color: var(--dock-blue);
   font-weight: 700;
   white-space: nowrap;
 }
@@ -2015,7 +2025,7 @@ body,
 
 .wx-day-gust.warn {
   font-size: 10px;
-  color: var(--wx-gold);
+  color: var(--dock-amber);
   font-weight: 700;
   white-space: nowrap;
 }
@@ -2133,25 +2143,25 @@ body,
 .wx-uv-pill.is-low,
 .sun-uv-pill.is-low {
   background: rgba(34, 197, 94, 0.22);
-  color: var(--wx-uv-low, #86efac);
+  color: var(--dock-uv-low);
 }
 
 .wx-uv-pill.is-mod,
 .sun-uv-pill.is-mod {
   background: rgba(250, 204, 21, 0.24);
-  color: var(--wx-gold, #fde047);
+  color: var(--dock-amber);
 }
 
 .wx-uv-pill.is-high,
 .sun-uv-pill.is-high {
   background: rgba(249, 115, 22, 0.28);
-  color: var(--wx-uv-high, #fdba74);
+  color: var(--dock-uv-high);
 }
 
 .wx-uv-pill.is-extreme,
 .sun-uv-pill.is-extreme {
   background: rgba(239, 68, 68, 0.3);
-  color: var(--wx-uv-extreme, #fca5a5);
+  color: var(--dock-uv-extreme);
 }
 
 .wx-hour-uv {
@@ -2162,41 +2172,29 @@ body,
 }
 
 .wx-hour-uv.is-low {
-  color: var(--wx-uv-low);
+  color: var(--dock-uv-low);
 }
 
 .wx-hour-uv.is-mod {
-  color: var(--wx-gold);
+  color: var(--dock-amber);
 }
 
 .wx-hour-uv.is-high {
-  color: var(--wx-uv-high);
+  color: var(--dock-uv-high);
 }
 
 .wx-hour-uv.is-extreme {
-  color: var(--wx-uv-extreme);
+  color: var(--dock-uv-extreme);
 }
 
-/* 3D Solar Simulation & Aspect Control Dock (Smoked Liquid Glass) */
+/* 3D Solar Simulation & Aspect Control Dock */
 .sun-dock {
-  position: absolute;
-  left: 10px;
-  right: 10px;
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
-  max-width: 560px;
-  margin: 0 auto;
   z-index: 25;
-  border-radius: 24px;
-  color: #f8fafc;
-  padding: 11px 14px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
 }
 
 .sun-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
@@ -2210,22 +2208,21 @@ body,
 }
 
 .sun-ic {
-  color: #fbbf24;
+  color: var(--dock-amber);
   flex-shrink: 0;
 }
 
 .sun-clock {
   font-size: 16px;
-  font-weight: 800;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
-  color: #ffffff;
   width: 46px;
   flex-shrink: 0;
 }
 
 .sun-alt {
   font-size: 11px;
-  color: #cbd5e1;
+  color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
   width: 62px;
   white-space: nowrap;
@@ -2239,9 +2236,9 @@ body,
   gap: 3px;
   padding: 2px 6px;
   width: 72px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.12);
-  color: #e2e8f0;
+  border-radius: var(--radius-pill);
+  background: rgba(56, 189, 248, 0.16);
+  color: var(--dock-blue);
   font-size: 10px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -2258,20 +2255,12 @@ body,
 .sun-icon-btn {
   width: 28px;
   height: 28px;
-  border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  background: rgba(255, 255, 255, 0.12);
-  color: #f8fafc;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
 }
 
 .sun-icon-btn.is-active {
-  background: #f59e0b;
-  border-color: rgba(254, 240, 138, 0.65);
-  color: #0f172a;
+  background: rgba(245, 158, 11, 0.26);
+  border-color: rgba(217, 119, 6, 0.42);
+  color: var(--dock-amber);
 }
 
 .sun-day-tabs {
@@ -2287,20 +2276,14 @@ body,
 
 .sun-day-pill {
   flex-shrink: 0;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.08);
-  color: #cbd5e1;
+  border: 1px solid var(--lg-divider);
+  background: var(--lg-divider);
   font-size: 11px;
-  font-weight: 600;
-  padding: 3px 9px;
-  border-radius: 999px;
-  cursor: pointer;
+  padding: 4px 9px;
 }
 
-.sun-day-pill.is-active {
-  background: rgba(255, 255, 255, 0.94);
-  color: #0f172a;
-  border-color: #ffffff;
+.sun-day-pill[aria-pressed='true'] {
+  border-color: var(--dock-card-border);
 }
 
 .sun-slider-wrap {
@@ -2323,8 +2306,8 @@ body,
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  font-size: 9px;
-  color: #cbd5e1;
+  font-size: 10px;
+  color: var(--text-secondary);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -2332,19 +2315,17 @@ body,
 .sun-range {
   -webkit-appearance: none;
   appearance: none;
+  display: block;
   width: 100%;
   height: 6px;
-  border-radius: 999px;
-  background: linear-gradient(
-    90deg,
-    #1e1b4b 0%,
-    #f97316 18%,
-    #fde047 50%,
-    #f97316 82%,
-    #1e1b4b 100%
-  );
-  outline: none;
+  margin: 8px 0 7px;
+  border-radius: var(--radius-pill);
   cursor: pointer;
+}
+
+.sun-range:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
 }
 
 .sun-range::-webkit-slider-thumb {
@@ -2354,8 +2335,8 @@ body,
   height: 20px;
   border-radius: 50%;
   background: #ffffff;
-  border: 3px solid #f59e0b;
-  box-shadow: 0 2px 10px rgba(245, 158, 11, 0.65);
+  border: 2px solid #d97706;
+  box-shadow: 0 2px 5px rgba(15, 23, 42, 0.25);
   cursor: pointer;
 }
 
@@ -2363,23 +2344,25 @@ body,
   font-size: 11px;
   font-weight: 600;
   padding: 5px 10px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.08);
-  color: #e2e8f0;
+  color: var(--text-primary);
 }
 
 .sun-advice.is-sun {
   background: rgba(245, 158, 11, 0.18);
-  color: #fde68a;
+  color: var(--dock-amber);
 }
 
 .sun-advice.is-warn {
   background: rgba(249, 115, 22, 0.22);
-  color: #fed7aa;
+  color: var(--dock-uv-high);
 }
 
 .sun-advice.is-night {
   background: rgba(99, 102, 241, 0.24);
+  color: #3730a3;
+}
+
+.app-shell[data-theme='night'] .sun-advice.is-night {
   color: #c7d2fe;
 }
 
