@@ -44,7 +44,7 @@ WTTATSNOWMAP3D/
 │   │   ├── fetch_openskidata.py     # 流式拉取 OpenSkiData 雪场矢量与点位
 │   │   ├── build_resorts.py         # Mapterhorn GLO-30 DEM -> GLB 山体、贴图与 resort.json
 │   │   ├── bake_satellite.py        # Esri、USGS 或 Sentinel-2 -> 4096px 零偏移影像
-│   │   └── validate_bundle.py       # 自动校验数据包完整性与体积预算
+│   │   └── validate_bundle.py       # 校验数据包完整性（manifest 大小/sha256、地形范围）与体积预算
 │   └── overrides/                   # 各雪场校准配置（中文道名、官方道宽、夜场、缆车参数）
 ├── apps/web/                        # React + TypeScript + Vite + Three.js + PWA 前端
 │   ├── public/resorts/              # 离线构建产出的雪场静态资源包
@@ -81,6 +81,8 @@ python3 packages/data-pipeline/scripts/validate_bundle.py
 ```
 
 OpenSkiData 每日更新，同一天反复构建请复用现有缓存，不重复下载全量数据。
+
+`build_resorts.py` 先在 `packages/data-pipeline/cache/staging/` 生成新文件，所有指定雪场都成功后才替换已发布文件并写入 `manifest.json`；任一雪场失败时已发布数据保持不变。`validate_bundle.py` 会核对 `manifest.json` 记录的大小和 sha256、`terrain.glb` 范围与 `resort.json` 是否一致，并拒绝多余文件或未登记的雪场目录。
 
 ## 数据署名与许可
 

@@ -37,12 +37,14 @@ python3 packages/data-pipeline/scripts/fetch_openskidata.py
 
 # 2. Fetch Mapterhorn Z12 512px (Copernicus GLO-30, fallback AWS Terrarium Z13) DEM tiles & build
 #    terrain.glb (193x193 or 251x251 for >6.5km mega-resorts, uint16 indices), albedo.webp, slope.webp, resort.json, manifest.json
+#    Builds go to packages/data-pipeline/cache/staging/ first; published files and manifest.json change only after every requested resort succeeds.
 python3 packages/data-pipeline/scripts/build_resorts.py
 
 # 3. Fetch Esri World Imagery Z16/Z17 WGS-84 tiles concurrently & bake 4096px satellite.webp onto exact UTM UVs
 python3 packages/data-pipeline/scripts/bake_satellite.py
 
-# 4. Validate all generated bundles (schema, numeric sanity, GLB header, bundle byte budget <= 9.5 MB incl. lazy 4K satellite)
+# 4. Validate all generated bundles (schema, numeric sanity, GLB header, bundle byte budget <= 9.5 MB incl. lazy 4K satellite,
+#    manifest bytes/sha256 match the files, terrain.glb extent matches resort.json bounds, no stray files or unlisted resort dirs).
 python3 packages/data-pipeline/scripts/validate_bundle.py
 ```
 

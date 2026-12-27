@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from build_resorts import latlon_to_tile_float, utm_to_latlon_grid
+from build_resorts import latlon_to_tile_float, utm_to_latlon_grid, write_text_atomic
 
 CURL_BIN = shutil.which("curl.exe") or shutil.which("curl") or "curl"
 PIPELINE_DIR = Path(__file__).resolve().parent.parent
@@ -113,13 +113,16 @@ def bake_satellite_for_resort(slug: str) -> None:
     half_w = float(bounds["widthM"]) * 0.5
     half_d = float(bounds["depthM"]) * 0.5
     out_path = resort_dir / "satellite.webp"
+    # Encode next to the target, then rename, so a failed bake never leaves a truncated image.
+    tmp_path = resort_dir / ".satellite.webp.tmp"
     source = resort_json.get("satelliteSource", "esri")
     if source == "sentinel2":
         print(f"[sat:{slug}] Baking {SAT_TEX_SIZE}px from Sentinel-2 scenes in UTM {utm_zone}N...", flush=True)
         bake_sentinel2(
             resort_json["satelliteScenes"], utm_zone,
-            (origin_e - half_w, origin_n - half_d, origin_e + half_w, origin_n + half_d), out_path,
+            (origin_e - half_w, origin_n - half_d, origin_e + half_w, origin_n + half_d), tmp_path,
         )
+        os.replace(tmp_path, out_path)
         print(f"[sat:{slug}] Wrote {out_path} ({out_path.stat().st_size / 1024:.1f} KB)")
         return
     if source not in SAT_SOURCES:
@@ -185,8 +188,9 @@ def bake_satellite_for_resort(slug: str) -> None:
     )
 
     Image.fromarray(np.clip(sampled, 0, 255).astype(np.uint8), mode="RGB").save(
-        out_path, format="WEBP", quality=80, method=4
+        tmp_path, format="WEBP", quality=80, method=4
     )
+    os.replace(tmp_path, out_path)
     print(f"[sat:{slug}] Wrote {out_path} ({out_path.stat().st_size / 1024:.1f} KB)")
 
 
@@ -208,7 +212,7 @@ def sync_manifest_satellite_sizes() -> None:
             entry["bundleBytes"] = sum(
                 int(f["bytes"]) for f in files.values() if isinstance(f, dict) and "bytes" in f
             )
-    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    write_text_atomic(manifest_path, json.dumps(manifest, ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":
@@ -223,4 +227,6 @@ if __name__ == "__main__":
             slugs = ["wanlong"]
     for s in slugs:
         bake_satellite_for_resort(s)
-    sync_manifest_satellite_sizes()
+        # Record each new image right away, so a failure on a later resort cannot leave
+        # manifest.json describing a satellite.webp that has already been replaced.
+        sync_manifest_satellite_sizes()
