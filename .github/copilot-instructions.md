@@ -45,6 +45,7 @@ python3 packages/data-pipeline/scripts/bake_satellite.py
 
 # 4. Validate all generated bundles (schema, numeric sanity, GLB header, bundle byte budget <= 9.5 MB incl. lazy 4K satellite,
 #    manifest bytes/sha256 match the files, terrain.glb extent matches resort.json bounds, no stray files or unlisted resort dirs).
+#    CI runs this plus pyflakes on pull requests and before every Pages deploy (.github/workflows/pipeline-checks.yml).
 python3 packages/data-pipeline/scripts/validate_bundle.py
 ```
 

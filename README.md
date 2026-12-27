@@ -37,7 +37,8 @@ WTTATSNOWMAP3D/
 │   ├── copilot-instructions.md      # 跨 Session / 云端会话架构约束与新增雪场指南
 │   └── workflows/
 │       ├── build-resorts.yml        # 手动触发重编指定或全部雪场资产并自动联动部署
-│       └── deploy-pages.yml         # Push main 自动类型检查、测试、构建并发布 GitHub Pages
+│       ├── deploy-pages.yml         # Push main 自动类型检查、测试、构建并发布 GitHub Pages（需先通过管线检查）
+│       └── pipeline-checks.yml      # PR 与发布前：pyflakes 检查管线脚本并校验已提交的雪场数据包
 ├── packages/data-pipeline/          # 跨平台离线数据构建管线（Python，0 手工建模）
 │   ├── requirements.txt
 │   ├── scripts/

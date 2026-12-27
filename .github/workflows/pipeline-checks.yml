@@ -1,0 +1,43 @@
+name: Data pipeline checks
+
+on:
+  pull_request:
+    paths:
+      - 'packages/data-pipeline/**'
+      - 'apps/web/public/resorts/**'
+      - '.github/workflows/pipeline-checks.yml'
+  workflow_call:
+    inputs:
+      ref:
+        description: 'Git ref to check (defaults to the triggering commit)'
+        required: false
+        type: string
+        default: ''
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pipeline-checks:
+    name: Lint pipeline and validate resort bundles
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Lint data pipeline scripts (pyflakes)
+        run: |
+          python -m pip install --disable-pip-version-check pyflakes==4.1.0
+          python -m pyflakes packages/data-pipeline/scripts
+
+      - name: Validate committed resort bundles
+        run: python packages/data-pipeline/scripts/validate_bundle.py
