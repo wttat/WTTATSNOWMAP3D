@@ -19,11 +19,13 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import re
 import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -41,6 +43,11 @@ TILE_CACHE_DIR = CACHE_DIR / "terrarium" / "13"
 MAPTERHORN_CACHE_DIR = CACHE_DIR / "mapterhorn" / "12"
 OVERRIDES_DIR = PIPELINE_DIR / "overrides"
 OUT_ROOT = PIPELINE_DIR.parent.parent / "apps" / "web" / "public" / "resorts"
+# Fresh builds are written here first (git-ignored) and only replace published files once
+# every requested resort has built successfully.
+STAGING_ROOT = CACHE_DIR / "staging"
+GENERATED_FILES = ("resort.json", "terrain.glb", "albedo.webp", "slope.webp")
+BUNDLE_FILES = (*GENERATED_FILES, "satellite.webp")  # satellite.webp comes from bake_satellite.py
 
 MAPTERHORN_URL = "https://tiles.mapterhorn.com/{z}/{x}/{y}.webp"
 MAPTERHORN_ZOOM = 12  # 512x512 Terrarium-encoded WebP (Copernicus GLO-30, equivalent ground resolution to 256px Z13)
@@ -797,6 +804,8 @@ def build_lift_3d(
     overrides: dict[str, Any],
     unnamed_counters: dict[str, int],
     lift_spots: list[dict[str, Any]] | None = None,
+    *,
+    preserve_english_name: bool = False,
 ) -> dict[str, Any] | None:
     props = feat["properties"]
     raw_name = props.get("name")
@@ -1039,7 +1048,9 @@ def build_lift_3d(
     return lift_obj
 
 
-def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
+def build_resort(slug: str, raw_bundle: dict[str, Any], *, out_dir: Path) -> dict[str, Any]:
+    """Build one resort's generated files into out_dir (a staging directory) and return its
+    manifest entry. Published files under OUT_ROOT are not touched here."""
     overrides = yaml.safe_load((OVERRIDES_DIR / f"{slug}.yaml").read_text(encoding="utf-8"))
     raw_runs = [f for f in raw_bundle["runs"] if f["_resortSlug"] == slug and is_downhill_run(f) and extract_linestrings(f["geometry"])]
     raw_lifts = [f for f in raw_bundle["lifts"] if f["_resortSlug"] == slug and extract_linestrings(f["geometry"])]
@@ -1093,7 +1104,6 @@ def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
     base_elev = float(np.percentile(elev_grid, 1))
     field = TerrainField(origin_e, origin_n, half_w, half_d, elev_grid, base_elev, vex, utm_zone=utm_zone)
 
-    out_dir = OUT_ROOT / slug
     out_dir.mkdir(parents=True, exist_ok=True)
 
     # Export terrain .glb and winter alpine + slope heatmap textures
@@ -1309,7 +1319,10 @@ def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
     for l_idx, l_feat in enumerate(sorted_raw_lifts):
         raw_lift_id = (l_feat.get("properties") or {}).get("id")
         matched_spots = spots_by_lift.get(raw_lift_id, []) if raw_lift_id else []
-        built_lift = build_lift_3d(l_feat, l_idx, slug, field, overrides, unnamed_counters, matched_spots)
+        built_lift = build_lift_3d(
+            l_feat, l_idx, slug, field, overrides, unnamed_counters, matched_spots,
+            preserve_english_name=preserve_english_name,
+        )
         if built_lift is not None:
             lifts_out.append(built_lift)
 
@@ -1519,11 +1532,12 @@ def build_resort(slug: str, raw_bundle: dict[str, Any]) -> dict[str, Any]:
     apply_official_run_specs(resort_json, overrides)
     write_resort_json(out_dir / "resort.json", resort_json)
 
-    # Asset bundle stats for manifest (preserve satellite.webp if already baked)
+    # Asset bundle stats for manifest: freshly built files come from the staging dir, while the
+    # previously baked satellite.webp stays in the published bundle until bake_satellite.py runs.
     files_meta: dict[str, Any] = {}
     total_bytes = 0
-    for fname in ("resort.json", "terrain.glb", "albedo.webp", "slope.webp", "satellite.webp"):
-        fp = out_dir / fname
+    for fname in BUNDLE_FILES:
+        fp = (out_dir if fname in GENERATED_FILES else OUT_ROOT / slug) / fname
         if not fp.exists():
             continue
         files_meta[fname] = file_metadata(fp)
@@ -1581,8 +1595,25 @@ def apply_official_run_specs(resort: dict[str, Any], overrides: dict[str, Any]) 
         run["officialSpecs"] = specs
 
 
+def write_text_atomic(path: Path, text: str) -> None:
+    """Write via a sibling temp file and rename, so readers never see a half-written file."""
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def publish_staged_files(stage_dir: Path, out_dir: Path) -> None:
+    """Replace the published generated files with freshly built ones, one atomic rename each."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for fname in GENERATED_FILES:
+        # Copy next to the target first so the rename also works when the cache is on another disk.
+        tmp = out_dir / f".{fname}.tmp"
+        shutil.copyfile(stage_dir / fname, tmp)
+        os.replace(tmp, out_dir / fname)
+
+
 def write_resort_json(path: Path, resort: dict[str, Any]) -> None:
-    path.write_text(json.dumps(resort, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    write_text_atomic(path, json.dumps(resort, ensure_ascii=False, separators=(",", ":")))
 
 
 def file_metadata(path: Path) -> dict[str, Any]:
@@ -1604,7 +1635,7 @@ def update_official_run_specs(slug: str) -> None:
     write_resort_json(resort_path, resort)
     entry["files"]["resort.json"] = file_metadata(resort_path)
     entry["bundleBytes"] = sum(file["bytes"] for file in entry["files"].values())
-    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    write_text_atomic(manifest_path, json.dumps(manifest, ensure_ascii=False, indent=2))
     print(f"[build:{slug}] Updated official run specs and manifest without rebuilding geometry.")
 
 
@@ -1667,26 +1698,43 @@ def main() -> None:
             existing_by_id[entry["id"]] = entry
 
     built_by_id: dict[str, dict[str, Any]] = dict(existing_by_id)
-    for slug in target_slugs:
-        built_by_id[slug] = build_resort(slug, raw_bundle)
+    STAGING_ROOT.mkdir(parents=True, exist_ok=True)
+    staging_dir = Path(tempfile.mkdtemp(prefix="build-", dir=STAGING_ROOT))
+    try:
+        for slug in target_slugs:
+            try:
+                built_by_id[slug] = build_resort(slug, raw_bundle, out_dir=staging_dir / slug)
+            except Exception:
+                print(
+                    f"\n[build:{slug}] FAILED. No published resort files or manifest.json were changed.",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                raise
 
-    ordered_ids = [s for s in ALL_RESORT_SLUGS if s in built_by_id] + [
-        s for s in built_by_id if s not in ALL_RESORT_SLUGS
-    ]
-    resorts_manifest = [built_by_id[s] for s in ordered_ids]
+        # Every requested resort built: publish their files, then the manifest that describes them.
+        for slug in target_slugs:
+            publish_staged_files(staging_dir / slug, OUT_ROOT / slug)
 
-    manifest = {
-        "schemaVersion": "1.0.0",
-        "builtAt": date.today().isoformat(),
-        "attribution": (
-            "Data from OpenSkiData / OpenSkiMap.org, © OpenStreetMap contributors (ODbL), "
-            "Skimap.org, Who's On First; Elevation via Mapterhorn (Copernicus GLO-30), "
-            "fallback AWS Terrain Tiles. U.S. orthoimagery: USDA, USGS The National Map. "
-            "Contains modified Copernicus Sentinel data 2026."
-        ),
-        "resorts": resorts_manifest,
-    }
-    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+        ordered_ids = [s for s in ALL_RESORT_SLUGS if s in built_by_id] + [
+            s for s in built_by_id if s not in ALL_RESORT_SLUGS
+        ]
+        resorts_manifest = [built_by_id[s] for s in ordered_ids]
+
+        manifest = {
+            "schemaVersion": "1.0.0",
+            "builtAt": date.today().isoformat(),
+            "attribution": (
+                "Data from OpenSkiData / OpenSkiMap.org, © OpenStreetMap contributors (ODbL), "
+                "Skimap.org, Who's On First; Elevation via Mapterhorn (Copernicus GLO-30), "
+                "fallback AWS Terrain Tiles. U.S. orthoimagery: USDA, USGS The National Map. "
+                "Contains modified Copernicus Sentinel data 2026."
+            ),
+            "resorts": resorts_manifest,
+        }
+        write_text_atomic(manifest_path, json.dumps(manifest, ensure_ascii=False, indent=2))
+    finally:
+        shutil.rmtree(staging_dir, ignore_errors=True)
     print(f"\n[build] Wrote {manifest_path} ({len(resorts_manifest)} resorts ready).")
 
 
