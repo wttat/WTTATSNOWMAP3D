@@ -1720,14 +1720,16 @@ body,
   vertical-align: -1px;
 }
 
+/* Between the compass and the control rail, below the GPS toast, so it never covers a button */
 .app-notice {
   position: absolute;
-  top: calc(env(safe-area-inset-top, 0px) + 150px);
-  left: 50%;
-  transform: translateX(-50%);
+  top: calc(env(safe-area-inset-top, 0px) + 156px);
+  left: 68px;
+  right: 68px;
+  margin: 0 auto;
   z-index: 42;
-  width: max-content;
-  max-width: calc(100% - 40px);
+  width: fit-content;
+  max-width: calc(100% - 136px);
   border: 1px solid rgba(253, 230, 138, 0.45);
   border-radius: 14px;
   padding: 9px 14px;
