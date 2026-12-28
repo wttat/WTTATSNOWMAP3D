@@ -1,4 +1,11 @@
 import type { ManifestData, ManifestResortEntry, ResortData, ResortId } from '../types/resort';
+import {
+  httpError,
+  isKnownOffline,
+  NetworkError,
+  readResponseBody,
+  startStallWatchdog,
+} from './network';
 
 const RESORT_BASE = './resorts';
 const RESORT_CACHE_NAME = 'wttatsnowmap3d-resorts-v2';
@@ -65,6 +72,8 @@ export function getResortAssetUrls(resortId: ResortId, files?: ResortFiles | nul
 
 const MANIFEST_NETWORK_TIMEOUT_MS = 5000;
 const MANIFEST_MAX_AGE_MS = 5 * 60_000;
+/** A resort file download gives up when no data has arrived for this long. */
+export const STALL_TIMEOUT_MS = 20_000;
 let manifestInFlight: Promise<ManifestData> | null = null;
 const loadedFiles = new Map<ResortId, ResortFiles>();
 let networkManifest: { data: ManifestData; fetchedAt: number } | null = null;
@@ -117,11 +126,18 @@ async function requestManifest(): Promise<ManifestData> {
   }
   const cached = await readCachedManifest();
   if (cached) return cached;
-  const res = await fetch(`${RESORT_BASE}/manifest.json`);
-  if (!res.ok) {
-    throw new Error(`无法加载雪场清单 (${res.status})`);
+  const watchdog = startStallWatchdog(STALL_TIMEOUT_MS);
+  try {
+    const res = await fetch(`${RESORT_BASE}/manifest.json`, { signal: watchdog.signal });
+    if (!res.ok) {
+      throw new Error(`无法加载雪场清单 (${res.status})`);
+    }
+    return (await res.json()) as ManifestData;
+  } catch (err) {
+    throw watchdog.translate(err);
+  } finally {
+    watchdog.dispose();
   }
-  return (await res.json()) as ManifestData;
 }
 
 /**
@@ -199,19 +215,24 @@ export function createByteProgressTracker(
 
 class VersionMismatchError extends Error {}
 
+/**
+ * Downloads a resort file, reporting decoded bytes. Fails with a NetworkError when the connection
+ * is down or no data arrives for STALL_TIMEOUT_MS; aborting `signal` cancels the download.
+ */
 export async function fetchBufferWithProgress(
   url: string,
   expectedBytes: number,
-  onBytes: (loaded: number, total: number) => void
+  onBytes: (loaded: number, total: number) => void,
+  signal?: AbortSignal
 ): Promise<ArrayBuffer> {
   try {
-    return await fetchBufferOnce(url, expectedBytes, onBytes);
+    return await fetchBufferOnce(url, expectedBytes, onBytes, undefined, signal);
   } catch (err) {
     if (!(err instanceof VersionMismatchError)) throw err;
     // A wrong copy may sit in the offline cache or the HTTP cache: drop it and fetch once more
     const cache = await openResortCache();
     await cache?.delete(url, CACHE_MATCH).catch(() => false);
-    return fetchBufferOnce(url, expectedBytes, onBytes, 'reload');
+    return fetchBufferOnce(url, expectedBytes, onBytes, 'reload', signal);
   }
 }
 
@@ -219,45 +240,37 @@ async function fetchBufferOnce(
   url: string,
   expectedBytes: number,
   onBytes: (loaded: number, total: number) => void,
-  cacheMode?: RequestCache
+  cacheMode?: RequestCache,
+  signal?: AbortSignal
 ): Promise<ArrayBuffer> {
-  const res = await fetch(url, cacheMode ? { cache: cacheMode } : undefined);
-  if (!res.ok) {
-    throw new Error(`资源加载失败 ${url} (${res.status})`);
+  const watchdog = startStallWatchdog(STALL_TIMEOUT_MS, signal);
+  let body: ArrayBuffer;
+  let total = expectedBytes;
+  try {
+    const res = await fetch(url, cacheMode ? { cache: cacheMode, signal: watchdog.signal } : { signal: watchdog.signal });
+    watchdog.kick();
+    if (!res.ok) throw httpError(res.status);
+    total = progressTotal(res, expectedBytes);
+    body = await readResponseBody(res, watchdog, (loaded) => onBytes(loaded, Math.max(total, loaded)));
+  } catch (err) {
+    throw watchdog.translate(err);
+  } finally {
+    watchdog.dispose();
   }
+  await assertVersion(url, body);
+  onBytes(body.byteLength, Math.max(total, body.byteLength));
+  return body;
+}
+
+/**
+ * Bytes the progress bar should expect from a response. With gzip, content-length counts the
+ * compressed bytes while the reader counts decoded ones, so every file looked finished early and
+ * the bar sat at its cap; the manifest's decoded size is used instead.
+ */
+function progressTotal(res: Response, expectedBytes: number): number {
+  const encoding = res.headers.get('content-encoding');
   const headerLen = Number(res.headers.get('content-length') || 0);
-  const total = headerLen > 0 ? headerLen : expectedBytes;
-
-  if (!res.body || typeof res.body.getReader !== 'function') {
-    const buf = await res.arrayBuffer();
-    await assertVersion(url, buf);
-    onBytes(buf.byteLength, Math.max(total, buf.byteLength));
-    return buf;
-  }
-
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let loaded = 0;
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    if (value) {
-      chunks.push(value);
-      loaded += value.byteLength;
-      onBytes(loaded, Math.max(total, loaded));
-    }
-  }
-
-  const merged = new Uint8Array(loaded);
-  let offset = 0;
-  for (const chunk of chunks) {
-    merged.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  await assertVersion(url, merged.buffer);
-  onBytes(loaded, Math.max(total, loaded));
-  return merged.buffer;
+  return headerLen > 0 && (!encoding || encoding === 'identity') ? headerLen : expectedBytes;
 }
 
 /**
@@ -276,18 +289,52 @@ async function assertVersion(url: string, body: ArrayBuffer): Promise<void> {
 export async function fetchResortData(
   url: string,
   expectedBytes = 220_000,
-  onBytes?: (loaded: number, total: number) => void
+  onBytes?: (loaded: number, total: number) => void,
+  signal?: AbortSignal
 ): Promise<ResortData> {
-  if (onBytes) {
-    const buf = await fetchBufferWithProgress(url, expectedBytes, onBytes);
-    const text = new TextDecoder('utf-8').decode(buf);
-    return JSON.parse(text) as ResortData;
+  const buf = await fetchBufferWithProgress(url, expectedBytes, onBytes ?? (() => {}), signal);
+  return JSON.parse(new TextDecoder('utf-8').decode(buf)) as ResortData;
+}
+
+/**
+ * Whether the resort opens without a network: it has a recorded offline set whose required files
+ * are all in the cache. Every resort opened once has one; satellite.webp is not needed to open.
+ */
+export async function isResortAvailableOffline(resortId: ResortId): Promise<boolean> {
+  const cache = await openResortCache();
+  if (!cache) return false;
+  try {
+    const saved = await readOfflineBundle(cache, resortId);
+    return saved !== null && (await hasCachedFiles(cache, resortId, saved, REQUIRED_RESORT_FILES));
+  } catch {
+    return false;
   }
-  const res = await fetch(url);
-  if (!res.ok) {
-    throw new Error(`无法加载雪场数据 (${res.status})`);
+}
+
+export async function listOfflineResorts(resortIds: readonly ResortId[]): Promise<ResortId[]> {
+  const available = await Promise.all(resortIds.map((id) => isResortAvailableOffline(id)));
+  return resortIds.filter((_, i) => available[i]);
+}
+
+/**
+ * Whether opening the resort now can work. Without a network only resorts with an offline set
+ * open. navigator.onLine is only trusted when it reports offline, so with a connection that carries
+ * no data this returns true and the load itself fails.
+ */
+export async function canOpenResortNow(resortId: ResortId): Promise<boolean> {
+  return !isKnownOffline() || (await isResortAvailableOffline(resortId));
+}
+
+/** Why a resort did not open, in words for the error overlay and notices. */
+export function describeLoadError(err: unknown, availableOffline: boolean): string {
+  if (err instanceof NetworkError) {
+    if (err.kind === 'offline') {
+      return availableOffline ? '读取离线缓存失败' : '没有网络，这个雪场也还没离线缓存';
+    }
+    if (err.kind === 'stalled') return err.message;
+    return `${err.message}，请稍后重试`;
   }
-  return (await res.json()) as ResortData;
+  return err instanceof Error && err.message ? err.message : '加载 3D 场景失败';
 }
 
 /**
@@ -408,19 +455,31 @@ async function ensureCachedFiles(
       if (!version) return false;
       const url = getResortFileUrl(resortId, name, files);
       if (await cache.match(url, CACHE_MATCH)) return true;
-      try {
-        const res = await fetch(url);
-        if (!res.ok) return false;
-        const body = await res.arrayBuffer();
-        if (!(await matchesVersion(body, version))) return false;
-        await cache.put(url, new Response(body, { status: 200, headers: cachedHeaders(res.headers, body.byteLength) }));
-        return true;
-      } catch {
-        return false;
-      }
+      const copy = await downloadVerified(url, version);
+      if (!copy) return false;
+      await cache.put(url, copy);
+      return true;
     })
   );
   return results.every(Boolean);
+}
+
+/** A cacheable copy of the file, or null when it cannot be downloaded or does not match its version. */
+async function downloadVerified(url: string, version: string): Promise<Response | null> {
+  const watchdog = startStallWatchdog(STALL_TIMEOUT_MS);
+  try {
+    const res = await fetch(url, { signal: watchdog.signal });
+    watchdog.kick();
+    if (!res.ok) return null;
+    const body = await readResponseBody(res, watchdog);
+    watchdog.dispose();
+    if (!(await matchesVersion(body, version))) return null;
+    return new Response(body, { status: 200, headers: cachedHeaders(res.headers, body.byteLength) });
+  } catch {
+    return null;
+  } finally {
+    watchdog.dispose();
+  }
 }
 
 /**

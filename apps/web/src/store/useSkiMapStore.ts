@@ -45,6 +45,24 @@ export interface LoadProgressState {
   totalBytes: number;
 }
 
+/** A short message shown on top of the map, such as why a resort did not open. */
+export interface AppNotice {
+  text: string;
+  tone: 'info' | 'warn';
+  nonce: number;
+}
+
+/** The resort whose load failed while another resort stayed on screen. */
+export interface LoadFailure {
+  resortId: ResortId;
+  nonce: number;
+}
+
+let noticeSeq = 0;
+let failureSeq = 0;
+
+const LOADED_PROGRESS: LoadProgressState = { percent: 100, stage: '加载完成', loadedBytes: 0, totalBytes: 0 };
+
 function getInitialSolarTime(timeZone?: string) {
   const { dateIso, hour } = getResortLocalTime(new Date(), timeZone);
   // Default to lively midday skiing sun if user opens at night, or real time during daylight
@@ -87,7 +105,12 @@ interface SkiMapState {
 
   directoryOpen: boolean;
   infoOpen: boolean;
+  /** Resorts whose files, including satellite.webp, are all cached */
   cachedResorts: Record<string, boolean>;
+  /** Resorts that open without a network: their required files are cached */
+  offlineResorts: Record<string, boolean>;
+  notice: AppNotice | null;
+  loadFailure: LoadFailure | null;
   gps: GpsPositionState;
 
   setManifest: (manifest: ManifestData) => void;
@@ -95,7 +118,15 @@ interface SkiMapState {
   setLoadProgress: (progress: LoadProgressState) => void;
   setResortLoaded: (data: ResortData) => void;
   setResortWeather: (weather: ResortWeatherData | null) => void;
+  /** No resort can be shown: the error overlay offers a retry and the resort picker. */
   setResortError: (err: string) => void;
+  /**
+   * Loading resortId failed while the previous resort is still on screen: go back to it and say why.
+   * Ignored when another load has started since.
+   */
+  revertResortLoad: (resortId: ResortId, notice: string) => void;
+  /** Abandons a load in progress and keeps the resort that is still on screen. */
+  cancelResortLoad: () => void;
 
   setTrailColorMode: (mode: TrailColorMode) => void;
   setTerrainLayerMode: (mode: TerrainLayerMode) => void;
@@ -121,6 +152,11 @@ interface SkiMapState {
   setDirectoryOpen: (open: boolean) => void;
   setInfoOpen: (open: boolean) => void;
   markResortCached: (resortId: ResortId, cached: boolean) => void;
+  markResortOffline: (resortId: ResortId, offline: boolean) => void;
+  /** Adds resorts found in the offline cache; flags set since the scan started are kept. */
+  addOfflineResorts: (resortIds: readonly ResortId[]) => void;
+  showNotice: (text: string, tone?: AppNotice['tone']) => void;
+  dismissNotice: (nonce: number) => void;
   setGps: (gps: GpsPositionState) => void;
 }
 
@@ -157,6 +193,9 @@ export const useSkiMapStore = create<SkiMapState>((set) => ({
   directoryOpen: false,
   infoOpen: false,
   cachedResorts: {},
+  offlineResorts: {},
+  notice: null,
+  loadFailure: null,
   gps: { status: 'idle' },
 
   setManifest: (manifest) => set({ manifest }),
@@ -194,6 +233,23 @@ export const useSkiMapStore = create<SkiMapState>((set) => ({
   },
   setResortWeather: (resortWeather) => set({ resortWeather }),
   setResortError: (error) => set({ loading: false, error }),
+  revertResortLoad: (resortId, text) =>
+    set((s) => {
+      if (!s.loading || s.currentResortId !== resortId || !s.resortData || s.resortData.id === resortId) return {};
+      return {
+        currentResortId: s.resortData.id,
+        loading: false,
+        error: null,
+        loadProgress: LOADED_PROGRESS,
+        loadFailure: { resortId, nonce: ++failureSeq },
+        notice: { text, tone: 'warn', nonce: ++noticeSeq },
+      };
+    }),
+  cancelResortLoad: () =>
+    set((s) => {
+      if (!s.loading || !s.resortData) return {};
+      return { currentResortId: s.resortData.id, loading: false, error: null, loadProgress: LOADED_PROGRESS };
+    }),
 
   setTrailColorMode: (trailColorMode) => set({ trailColorMode }),
   setTerrainLayerMode: (terrainLayerMode) => set({ terrainLayerMode }),
@@ -278,5 +334,13 @@ export const useSkiMapStore = create<SkiMapState>((set) => ({
   setInfoOpen: (infoOpen) => set({ infoOpen }),
   markResortCached: (resortId, cached) =>
     set((s) => ({ cachedResorts: { ...s.cachedResorts, [resortId]: cached } })),
+  markResortOffline: (resortId, offline) =>
+    set((s) => ({ offlineResorts: { ...s.offlineResorts, [resortId]: offline } })),
+  addOfflineResorts: (resortIds) =>
+    set((s) => ({
+      offlineResorts: { ...Object.fromEntries(resortIds.map((id) => [id, true])), ...s.offlineResorts },
+    })),
+  showNotice: (text, tone = 'warn') => set({ notice: { text, tone, nonce: ++noticeSeq } }),
+  dismissNotice: (nonce) => set((s) => (s.notice?.nonce === nonce ? { notice: null } : {})),
   setGps: (gps) => set({ gps }),
 }));

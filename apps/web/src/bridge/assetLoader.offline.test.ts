@@ -280,3 +280,70 @@ describe('manifest cached from the page', () => {
     await expect(offlineStart.fetchManifest()).resolves.toEqual(manifest);
   });
 });
+
+describe('which resorts open without a network', () => {
+  it('counts a resort once its required files are cached, satellite.webp or not', async () => {
+    const { isResortAvailableOffline, listOfflineResorts, rememberLoadedBundle } = await loader();
+    const wanlong = await makeBuild('wanlong', 'a');
+    serve('wanlong', wanlong);
+    expect(await isResortAvailableOffline('wanlong')).toBe(false);
+
+    // Opening a resort caches its required files; satellite.webp was never viewed
+    expect(await rememberLoadedBundle('wanlong', wanlong.files)).toBe(false);
+    expect(await isResortAvailableOffline('wanlong')).toBe(true);
+    expect(await isResortAvailableOffline('genting')).toBe(false);
+    expect(await listOfflineResorts(['genting', 'wanlong', 'thaiwoo'])).toEqual(['wanlong']);
+
+    // A cache that lost a required file no longer counts
+    await cache.delete(`./resorts/wanlong/terrain.glb?v=${wanlong.files['terrain.glb'].sha256}`);
+    expect(await isResortAvailableOffline('wanlong')).toBe(false);
+  });
+
+  it('only rules a resort out when the browser reports no network', async () => {
+    const { canOpenResortNow, rememberLoadedBundle } = await loader();
+    const wanlong = await makeBuild('wanlong', 'a');
+    serve('wanlong', wanlong);
+    await rememberLoadedBundle('wanlong', wanlong.files);
+
+    vi.stubGlobal('navigator', { onLine: true });
+    expect(await canOpenResortNow('genting')).toBe(true);
+    vi.stubGlobal('navigator', { onLine: false });
+    expect(await canOpenResortNow('genting')).toBe(false);
+    expect(await canOpenResortNow('wanlong')).toBe(true);
+  });
+
+  it('explains a failed load in words', async () => {
+    const { describeLoadError } = await loader();
+    const { NetworkError, httpError } = await import('./network');
+    expect(describeLoadError(new NetworkError('offline', '网络不可用'), false)).toBe('没有网络，这个雪场也还没离线缓存');
+    expect(describeLoadError(new NetworkError('stalled', '网络太慢，20 秒没有收到数据'), false)).toBe('网络太慢，20 秒没有收到数据');
+    expect(describeLoadError(httpError(404), false)).toBe('服务器返回 404，请稍后重试');
+    expect(describeLoadError(new Error('雪场数据不匹配 (genting)'), true)).toBe('雪场数据不匹配 (genting)');
+  });
+
+  it('stops saving a resort for offline use when the downloads stall, keeping what arrived', async () => {
+    const { cacheResortForOffline, getResortFileUrl, STALL_TIMEOUT_MS } = await loader();
+    const wanlong = await makeBuild('wanlong', 'a');
+    serve('wanlong', wanlong);
+    const realFetch = globalThis.fetch;
+    // satellite.webp never arrives; the other files do
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes('satellite.webp')) {
+        return new Promise<Response>((_, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+        });
+      }
+      return realFetch(input, init);
+    });
+    vi.useFakeTimers();
+    try {
+      const result = cacheResortForOffline('wanlong', wanlong.files);
+      await vi.advanceTimersByTimeAsync(STALL_TIMEOUT_MS + 1);
+      expect(await result).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(await cache.match(getResortFileUrl('wanlong', 'terrain.glb', wanlong.files))).toBeDefined();
+    expect(await cache.match(getResortFileUrl('wanlong', 'satellite.webp', wanlong.files))).toBeUndefined();
+  });
+});

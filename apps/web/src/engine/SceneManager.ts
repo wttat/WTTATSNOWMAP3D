@@ -304,6 +304,14 @@ export class SceneManager {
     this.startLoop();
   }
 
+  /**
+   * Id of the resort the scene shows. It changes only once a new resort's terrain has been applied,
+   * so after a failed download it still names the resort that was on screen before.
+   */
+  public get loadedResortId(): string | null {
+    return this.resort?.id ?? null;
+  }
+
   public async loadResort(
     resort: ResortData,
     urls: { glb: string; albedo: string; slope: string; satellite: string },
@@ -315,7 +323,8 @@ export class SceneManager {
     },
     expectedSizes?: Record<string, number>,
     onFileProgress?: (fileKey: string, loaded: number, total: number) => void,
-    onBuildStage?: (stage: string) => void
+    onBuildStage?: (stage: string) => void,
+    signal?: AbortSignal
   ): Promise<boolean> {
     const token = ++this.loadToken;
 
@@ -326,7 +335,8 @@ export class SceneManager {
       urls.satellite,
       this.renderer.capabilities.getMaxAnisotropy(),
       expectedSizes,
-      onFileProgress
+      onFileProgress,
+      signal
     );
     if (this.disposed || !applied || token !== this.loadToken) return false;
     const trailHeightGrid = this.terrainLayer.trailHeightGrid;

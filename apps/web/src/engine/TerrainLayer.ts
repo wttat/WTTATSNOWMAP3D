@@ -28,12 +28,13 @@ export class TerrainLayer {
   private async loadTextureWithProgress(
     url: string,
     expectedBytes: number,
-    onBytes?: (loaded: number, total: number) => void
+    onBytes?: (loaded: number, total: number) => void,
+    signal?: AbortSignal
   ): Promise<THREE.Texture> {
     if (!onBytes) {
       return this.texLoader.loadAsync(url);
     }
-    const buf = await fetchBufferWithProgress(url, expectedBytes, onBytes);
+    const buf = await fetchBufferWithProgress(url, expectedBytes, onBytes, signal);
     const blob = new Blob([buf], { type: 'image/webp' });
     const objUrl = URL.createObjectURL(blob);
     try {
@@ -50,7 +51,8 @@ export class TerrainLayer {
     satelliteUrl: string | null,
     maxAnisotropy: number,
     expectedSizes?: Record<string, number>,
-    onFileProgress?: (fileKey: string, loaded: number, total: number) => void
+    onFileProgress?: (fileKey: string, loaded: number, total: number) => void,
+    signal?: AbortSignal
   ): Promise<boolean> {
     const token = ++this.loadToken;
 
@@ -61,22 +63,27 @@ export class TerrainLayer {
       const buf = await fetchBufferWithProgress(
         glbUrl,
         expectedSizes?.['terrain.glb'] ?? 2_150_000,
-        (l, t) => onFileProgress('terrain.glb', l, t)
+        (l, t) => onFileProgress('terrain.glb', l, t),
+        signal
       );
       return this.loader.parseAsync(buf, '');
     };
 
+    // Everything is downloaded before the current terrain is touched, so a failed or cancelled
+    // load leaves the resort on screen as it was
     const [gltf, winterTex, slopeTex] = await Promise.all([
       loadGlb(),
       this.loadTextureWithProgress(
         albedoUrl,
         expectedSizes?.['albedo.webp'] ?? 60_000,
-        onFileProgress ? (l, t) => onFileProgress('albedo.webp', l, t) : undefined
+        onFileProgress ? (l, t) => onFileProgress('albedo.webp', l, t) : undefined,
+        signal
       ),
       this.loadTextureWithProgress(
         slopeUrl,
         expectedSizes?.['slope.webp'] ?? 230_000,
-        onFileProgress ? (l, t) => onFileProgress('slope.webp', l, t) : undefined
+        onFileProgress ? (l, t) => onFileProgress('slope.webp', l, t) : undefined,
+        signal
       ),
     ]);
 

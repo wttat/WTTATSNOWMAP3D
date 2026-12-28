@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Check, Download, Share, X } from 'lucide-react';
-import { cacheResortForOffline, getLoadedResortFiles } from '../bridge/assetLoader';
+import { cacheResortForOffline, getLoadedResortFiles, isResortAvailableOffline } from '../bridge/assetLoader';
 import { getResortDisplayName } from '../displayNames';
 import { getLiftMeta } from '../engine/colors';
 import { useSkiMapStore } from '../store/useSkiMapStore';
@@ -31,8 +31,10 @@ export function InfoModal() {
   const cachedResorts = useSkiMapStore((s) => s.cachedResorts);
   const setInfoOpen = useSkiMapStore((s) => s.setInfoOpen);
   const markResortCached = useSkiMapStore((s) => s.markResortCached);
+  const markResortOffline = useSkiMapStore((s) => s.markResortOffline);
 
   const [caching, setCaching] = useState(false);
+  const [cacheFailed, setCacheFailed] = useState(false);
 
   if (!open) return null;
 
@@ -45,8 +47,11 @@ export function InfoModal() {
     setCaching(true);
     // Cache the set that is on screen; the manifest is only used before the resort has opened
     const files = getLoadedResortFiles(currentResortId) ?? currentEntry?.files;
+    setCacheFailed(false);
     const ok = await cacheResortForOffline(currentResortId, files);
     markResortCached(currentResortId, ok);
+    markResortOffline(currentResortId, ok || (await isResortAvailableOffline(currentResortId)));
+    setCacheFailed(!ok);
     setCaching(false);
   };
 
@@ -150,6 +155,11 @@ export function InfoModal() {
               </>
             )}
           </button>
+          {cacheFailed && !isCached && (
+            <p className="info-warn" role="alert">
+              没缓存完：网络断了或太慢。联网后再点一次，已下载的部分不用重新下。
+            </p>
+          )}
         </div>
 
         <div className="info-section">

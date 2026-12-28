@@ -10,11 +10,13 @@ import {
   RefreshCw,
   Snowflake,
   Sun,
+  WifiOff,
   Wind,
   X,
 } from 'lucide-react';
 import {
   fetchResortWeather,
+  formatForecastAge,
   formatUvMeta,
   type ResortWeatherData,
   type WeatherIconKind,
@@ -113,6 +115,9 @@ export function WeatherForecastDock() {
       : selectedDay.hours
     : [];
 
+  // Shown when the forecast could not be refreshed and the last saved one is on screen
+  const staleNote = weather?.stale ? `${formatForecastAge(Date.now() - weather.fetchedAt)}前的预报` : null;
+
   const handleRetry = () => {
     if (!resortData) return;
     setLoading(true);
@@ -120,6 +125,7 @@ export function WeatherForecastDock() {
     fetchResortWeather(resortData, true)
       .then((d) => {
         setWeather(d);
+        setResortWeather(d);
         setLoading(false);
       })
       .catch((e) => {
@@ -145,6 +151,11 @@ export function WeatherForecastDock() {
                 {active.windGustBeaufort}级
               </span>
               {total7dSnow > 0 && <span className="wx-snow-pill">7日雪 {total7dSnow}cm</span>}
+              {staleNote && (
+                <span className="wx-stale-pill" title={`没有网络，显示${staleNote}`}>
+                  <WifiOff size={10} /> 离线
+                </span>
+              )}
             </>
           ) : (
             <span className="wx-pill-summary">未来 7 天天气预报</span>
@@ -175,6 +186,17 @@ export function WeatherForecastDock() {
                 </span>
               )}
               {total7dSnow > 0 && <span className="wx-snow-pill">7日新雪 {total7dSnow}cm</span>}
+              {staleNote && (
+                <button
+                  type="button"
+                  className="wx-stale-pill"
+                  onClick={handleRetry}
+                  disabled={loading}
+                  title="没有网络，显示的是上次存下的预报。点击重新获取"
+                >
+                  <WifiOff size={10} /> 离线 · {staleNote}
+                </button>
+              )}
             </>
           ) : loading ? (
             <span className="wx-status">正在获取 {resortName} 气象…</span>

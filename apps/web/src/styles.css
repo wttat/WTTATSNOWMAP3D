@@ -228,6 +228,11 @@ body,
   pointer-events: none;
 }
 
+/* The resort picker stays usable above the loading and error overlays */
+.app-shell.has-overlay .top-hud-stack {
+  z-index: 41;
+}
+
 .top-header {
   position: relative;
   width: 100%;
@@ -547,6 +552,26 @@ body,
 .lg-resort-option.is-pending {
   opacity: 0.62;
   cursor: not-allowed;
+}
+
+.lg-resort-option.is-needs-network {
+  opacity: 0.6;
+}
+
+.lg-opt-offline {
+  display: inline-flex;
+  color: #0284c7;
+  flex-shrink: 0;
+}
+
+.lg-popover-offline-note {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: -4px 6px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #b45309;
 }
 
 .lg-opt-pending {
@@ -1607,6 +1632,13 @@ body,
   color: #475569;
 }
 
+.info-warn {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #b45309;
+}
+
 .primary-btn {
   width: 100%;
   border: none;
@@ -1663,6 +1695,57 @@ body,
   font-weight: 600;
   padding: 24px;
   text-align: center;
+}
+
+.error-overlay .error-message {
+  margin: 0;
+  max-width: 300px;
+  line-height: 1.5;
+}
+
+.error-overlay .primary-btn {
+  width: min(260px, 100%);
+}
+
+.error-overlay .error-hint {
+  margin: 0;
+  max-width: 280px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: #475569;
+}
+
+.error-overlay .error-hint svg {
+  vertical-align: -1px;
+}
+
+.app-notice {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 150px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 42;
+  width: max-content;
+  max-width: calc(100% - 40px);
+  border: 1px solid rgba(253, 230, 138, 0.45);
+  border-radius: 14px;
+  padding: 9px 14px;
+  background: rgba(146, 64, 14, 0.92);
+  color: #fffbeb;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  text-align: left;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.25);
+  cursor: pointer;
+}
+
+.app-notice.is-info {
+  background: rgba(15, 23, 42, 0.88);
+  border-color: rgba(148, 163, 184, 0.4);
+  color: #f8fafc;
 }
 
 .loading-card {
@@ -1851,6 +1934,25 @@ body,
   color: var(--dock-blue);
   font-size: 10px;
   font-weight: 700;
+}
+
+.wx-stale-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(251, 191, 36, 0.2);
+  border: 1px solid rgba(217, 119, 6, 0.45);
+  color: #b45309;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.wx-stale-pill:disabled {
+  opacity: 0.6;
 }
 
 .wx-status {
