@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { fetchManifest } from './bridge/assetLoader';
+import { WifiOff } from 'lucide-react';
+import { fetchManifest, listOfflineResorts } from './bridge/assetLoader';
+import { AppNoticeToast } from './components/AppNoticeToast';
 import { DetailBottomSheet } from './components/DetailBottomSheet';
 import { DifficultyFilterBar } from './components/DifficultyFilterBar';
 import { DirectoryDrawer } from './components/DirectoryDrawer';
@@ -45,6 +47,7 @@ export function App() {
   const nightMode = useSkiMapStore((s) => s.nightMode);
   const setManifest = useSkiMapStore((s) => s.setManifest);
   const setResortLoading = useSkiMapStore((s) => s.setResortLoading);
+  const addOfflineResorts = useSkiMapStore((s) => s.addOfflineResorts);
 
   const [quipIndex, setQuipIndex] = useState(() =>
     Math.floor(Math.random() * SKI_LOADING_QUIPS.length)
@@ -57,6 +60,20 @@ export function App() {
         // Non-fatal; individual resort loader still runs
       });
   }, [setManifest]);
+
+  // The resort picker marks the resorts that open without a network
+  useEffect(() => {
+    if (!manifest) return;
+    let cancelled = false;
+    listOfflineResorts(manifest.resorts.map((r) => r.id))
+      .then((ids) => {
+        if (!cancelled) addOfflineResorts(ids);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [manifest, addOfflineResorts]);
 
   useEffect(() => {
     if (!loading) return;
@@ -73,14 +90,19 @@ export function App() {
   const totalMb = (loadProgress.totalBytes / (1024 * 1024)).toFixed(2);
   const currentQuip = SKI_LOADING_QUIPS[quipIndex];
 
+  // The loading and error overlays cover the map, but the resort picker stays on top of them, so a
+  // stalled or failed load never leaves the user without a way to open another resort
+  const overlay = loading || Boolean(error);
+
   return (
-    <main className="app-shell" data-theme={nightMode ? 'night' : 'day'}>
+    <main className={`app-shell${overlay ? ' has-overlay' : ''}`} data-theme={nightMode ? 'night' : 'day'}>
       <SkiMapCanvas />
       <div className="top-hud-stack">
         <TopHeader />
-        <DifficultyFilterBar />
+        {!overlay && <DifficultyFilterBar />}
       </div>
       <FloatingControls />
+      <AppNoticeToast />
 
       {!loading && resortData && <WeatherForecastDock />}
       {!loading && resortData && <SunControlBar />}
@@ -122,7 +144,7 @@ export function App() {
 
       {error && (
         <div className="error-overlay" role="alert">
-          <p>{error}</p>
+          <p className="error-message">{error}</p>
           <button
             type="button"
             className="primary-btn"
@@ -130,6 +152,9 @@ export function App() {
           >
             重试加载
           </button>
+          <p className="error-hint">
+            也可以点顶部的雪场名换一个，带 <WifiOff size={11} aria-label="离线" /> 的雪场没网也能打开
+          </p>
         </div>
       )}
     </main>

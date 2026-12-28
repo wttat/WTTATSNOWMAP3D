@@ -1,5 +1,6 @@
-import { DEFAULT_RESORT_TIME_ZONE } from '../resortTime';
+import { DEFAULT_RESORT_TIME_ZONE, getResortLocalTime } from '../resortTime';
 import type { ResortData } from '../types/resort';
+import { httpError, NetworkError, startStallWatchdog } from './network';
 
 export type WeatherIconKind = 'sun' | 'partly' | 'cloud' | 'fog' | 'snow' | 'rain';
 
@@ -61,6 +62,8 @@ export interface ResortWeatherData {
   fetchedAt: number;
   summit: ElevationSnapshot;
   base: ElevationSnapshot;
+  /** The forecast could not be refreshed; this is the last saved one, moved on to the current day */
+  stale?: boolean;
 }
 
 const COMPASS_8 = ['北风', '东北风', '东风', '东南风', '南风', '西南风', '西风', '西北风'];
@@ -249,6 +252,8 @@ export function parseElevationSnapshot(raw: OpenMeteoRaw, fallbackElevM: number)
 }
 
 const CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes
+/** Both forecasts are small; a request that has not finished by then is treated as failed. */
+export const WEATHER_TIMEOUT_MS = 15_000;
 const memCache = new Map<string, ResortWeatherData>();
 
 function buildUrl(lat: number, lng: number, elevationM: number, timeZone: string): string {
@@ -276,45 +281,23 @@ export async function fetchResortWeather(resort: ResortData, forceRefresh = fals
     if (inMem && now - inMem.fetchedAt < CACHE_TTL_MS) {
       return inMem;
     }
-    try {
-      const saved = localStorage.getItem(storageKey);
-      if (saved) {
-        const parsed = JSON.parse(saved) as ResortWeatherData;
-        if (
-          parsed &&
-          now - parsed.fetchedAt < CACHE_TTL_MS &&
-          parsed.summit?.daily?.length === 7 &&
-          parsed.summit.daily[0]?.hours?.length > 0
-        ) {
-          memCache.set(cacheKey, parsed);
-          return parsed;
-        }
-      }
-    } catch {
-      // ignore storage failures in private browsing
+    const saved = readSavedWeather(storageKey);
+    if (saved && now - saved.fetchedAt < CACHE_TTL_MS) {
+      memCache.set(cacheKey, saved);
+      return saved;
     }
   }
 
-  const { centerLat, centerLng } = resort.projection;
-  const summitUrl = buildUrl(centerLat, centerLng, resort.bounds.maxElevM, timeZone);
-  const baseUrl = buildUrl(centerLat, centerLng, resort.bounds.minElevM, timeZone);
-
-  const [resSummit, resBase] = await Promise.all([fetch(summitUrl), fetch(baseUrl)]);
-  if (!resSummit.ok || !resBase.ok) {
-    throw new Error(`Open-Meteo 气象服务响应异常 (${resSummit.status}/${resBase.status})`);
+  let weather: ResortWeatherData;
+  try {
+    weather = await requestForecast(resort, timeZone, now);
+  } catch (err) {
+    // Offline or timed out: an older forecast beats none, and the dock says how old it is
+    const previous = memCache.get(cacheKey) ?? readSavedWeather(storageKey);
+    const stale = previous ? rebaseStaleWeather(previous, timeZone, now) : null;
+    if (stale) return stale;
+    throw new Error(describeWeatherError(err));
   }
-
-  const [rawSummit, rawBase] = (await Promise.all([resSummit.json(), resBase.json()])) as [
-    OpenMeteoRaw,
-    OpenMeteoRaw,
-  ];
-
-  const weather: ResortWeatherData = {
-    resortId: resort.id,
-    fetchedAt: now,
-    summit: parseElevationSnapshot(rawSummit, resort.bounds.maxElevM),
-    base: parseElevationSnapshot(rawBase, resort.bounds.minElevM),
-  };
 
   memCache.set(cacheKey, weather);
   try {
@@ -324,4 +307,108 @@ export async function fetchResortWeather(resort: ResortData, forceRefresh = fals
   }
 
   return weather;
+}
+
+async function requestForecast(resort: ResortData, timeZone: string, now: number): Promise<ResortWeatherData> {
+  const { centerLat, centerLng } = resort.projection;
+  const summitUrl = buildUrl(centerLat, centerLng, resort.bounds.maxElevM, timeZone);
+  const baseUrl = buildUrl(centerLat, centerLng, resort.bounds.minElevM, timeZone);
+
+  // Never kicked, so this limits the whole request, body included
+  const watchdog = startStallWatchdog(WEATHER_TIMEOUT_MS);
+  try {
+    const [resSummit, resBase] = await Promise.all([
+      fetch(summitUrl, { signal: watchdog.signal }),
+      fetch(baseUrl, { signal: watchdog.signal }),
+    ]);
+    if (!resSummit.ok || !resBase.ok) {
+      throw httpError(resSummit.ok ? resBase.status : resSummit.status);
+    }
+    const [rawSummit, rawBase] = (await Promise.all([resSummit.json(), resBase.json()])) as [
+      OpenMeteoRaw,
+      OpenMeteoRaw,
+    ];
+    return {
+      resortId: resort.id,
+      fetchedAt: now,
+      summit: parseElevationSnapshot(rawSummit, resort.bounds.maxElevM),
+      base: parseElevationSnapshot(rawBase, resort.bounds.minElevM),
+    };
+  } catch (err) {
+    throw watchdog.translate(err);
+  } finally {
+    watchdog.dispose();
+  }
+}
+
+function readSavedWeather(storageKey: string): ResortWeatherData | null {
+  try {
+    const saved = localStorage.getItem(storageKey);
+    if (!saved) return null;
+    const parsed = JSON.parse(saved) as ResortWeatherData;
+    return parsed &&
+      typeof parsed.fetchedAt === 'number' &&
+      parsed.summit?.daily?.length > 0 &&
+      parsed.base?.daily?.length > 0 &&
+      parsed.summit.daily[0]?.hours?.length > 0
+      ? parsed
+      : null;
+  } catch {
+    // ignore storage failures in private browsing
+    return null;
+  }
+}
+
+function describeWeatherError(err: unknown): string {
+  if (err instanceof NetworkError) {
+    if (err.kind === 'offline') return '没有网络，也没有存过的天气';
+    if (err.kind === 'stalled') return '天气服务超时';
+    return `天气服务返回 ${err.status}`;
+  }
+  return '天气暂不可用';
+}
+
+/**
+ * Shows a saved forecast as of now: days before today are dropped and relabelled, and the current
+ * conditions come from the forecast hour now instead of the conditions when it was fetched.
+ * Returns null once the forecast no longer covers today.
+ */
+export function rebaseStaleWeather(
+  data: ResortWeatherData,
+  timeZone: string,
+  nowMs: number
+): ResortWeatherData | null {
+  const { dateIso, hour } = getResortLocalTime(new Date(nowMs), timeZone);
+  const summit = rebaseSnapshot(data.summit, dateIso, hour);
+  const base = rebaseSnapshot(data.base, dateIso, hour);
+  return summit && base ? { ...data, summit, base, stale: true } : null;
+}
+
+function rebaseSnapshot(snap: ElevationSnapshot, todayIso: string, hour: number): ElevationSnapshot | null {
+  const days = snap.daily.filter((d) => d.date >= todayIso);
+  if (days.length === 0 || days[0].date !== todayIso) return null;
+  const daily = days.map((d, idx) => ({ ...d, ...formatDayLabel(d.date, idx) }));
+  const nowHour = daily[0].hours.find((h) => h.hourNum === Math.floor(hour));
+  if (!nowHour) return { ...snap, daily };
+  return {
+    ...snap,
+    daily,
+    tempC: nowHour.tempC,
+    apparentTempC: nowHour.apparentTempC,
+    windSpeedKmh: nowHour.windSpeedKmh,
+    windGustsKmh: nowHour.windGustsKmh,
+    windGustBeaufort: nowHour.windGustBeaufort,
+    windDirZh: nowHour.windDirZh,
+    weatherCode: nowHour.weatherCode,
+    weatherText: nowHour.weatherText,
+    icon: nowHour.icon,
+  };
+}
+
+/** “25 分钟”, “3 小时”, “2 天”: how long ago a forecast was fetched. */
+export function formatForecastAge(ms: number): string {
+  const minutes = Math.max(1, Math.round(ms / 60_000));
+  if (minutes < 60) return `${minutes} 分钟`;
+  const hours = Math.round(minutes / 60);
+  return hours < 48 ? `${hours} 小时` : `${Math.round(hours / 24)} 天`;
 }

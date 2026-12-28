@@ -1,7 +1,9 @@
 import { useEffect, useRef } from 'react';
 import {
   createByteProgressTracker,
+  describeLoadError,
   fetchResortData,
+  isResortAvailableOffline,
   loadManifest,
   planResortLoad,
   rememberLoadedBundle,
@@ -10,6 +12,7 @@ import {
 import { subscribeGpsHeading } from '../bridge/geolocation';
 import { registerProfileFlythroughController } from '../engine/profileFlythroughBridge';
 import { SceneManager } from '../engine/SceneManager';
+import { getResortShortName } from '../resortCatalog';
 import { useSkiMapStore } from '../store/useSkiMapStore';
 
 export function SkiMapCanvas() {
@@ -45,7 +48,9 @@ export function SkiMapCanvas() {
   const setLoadProgress = useSkiMapStore((s) => s.setLoadProgress);
   const setResortLoaded = useSkiMapStore((s) => s.setResortLoaded);
   const setResortError = useSkiMapStore((s) => s.setResortError);
+  const revertResortLoad = useSkiMapStore((s) => s.revertResortLoad);
   const markResortCached = useSkiMapStore((s) => s.markResortCached);
+  const markResortOffline = useSkiMapStore((s) => s.markResortOffline);
   const selectRun = useSkiMapStore((s) => s.selectRun);
   const selectLift = useSkiMapStore((s) => s.selectLift);
   const selectGlade = useSkiMapStore((s) => s.selectGlade);
@@ -82,9 +87,15 @@ export function SkiMapCanvas() {
 
   // Load resort bundle whenever currentResortId changes or user retries loading
   useEffect(() => {
-    let cancelled = false;
     const mgr = managerRef.current;
     if (!mgr) return;
+    // A failed or cancelled switch goes back to the resort that never left the screen
+    const start = useSkiMapStore.getState();
+    if (!start.loading && start.resortData?.id === currentResortId && mgr.loadedResortId === currentResortId) return;
+
+    let cancelled = false;
+    // Aborted when another resort is chosen, so its download does not compete with the new one
+    const abort = new AbortController();
 
     // Loads resort.json, terrain and textures from one file set so trails and lifts always match
     // the terrain they were built against. Returns false when a newer load superseded this one.
@@ -107,7 +118,8 @@ export function SkiMapCanvas() {
       const data = await fetchResortData(
         bundle.urls.json,
         expectedSizes['resort.json'],
-        (loaded, total) => tracker.update('resort.json', loaded, total)
+        (loaded, total) => tracker.update('resort.json', loaded, total),
+        abort.signal
       );
       if (cancelled) return false;
       if (data.id !== currentResortId) {
@@ -137,11 +149,29 @@ export function SkiMapCanvas() {
               totalBytes: Object.values(expectedSizes).reduce((a, b) => a + b, 0),
             });
           }
-        }
+        },
+        abort.signal
       );
       if (cancelled || !applied) return false;
       setResortLoaded(data);
       return true;
+    };
+
+    // With the previous resort still on screen, go back to it and say why; otherwise show the
+    // error overlay, which keeps the resort picker usable
+    const reportFailure = async (err: unknown) => {
+      const availableOffline = await isResortAvailableOffline(currentResortId).catch(() => false);
+      if (cancelled) return;
+      const state = useSkiMapStore.getState();
+      const failedName = getResortShortName(currentResortId, state.manifest);
+      const reason = describeLoadError(err, availableOffline);
+      const shown = state.resortData;
+      if (shown && shown.id !== currentResortId && mgr.loadedResortId === shown.id) {
+        const shownName = getResortShortName(shown.id, state.manifest);
+        revertResortLoad(currentResortId, `${failedName}打不开：${reason}。继续显示${shownName}`);
+      } else {
+        setResortError(`${failedName}打不开：${reason}`);
+      }
     };
 
     (async () => {
@@ -165,20 +195,31 @@ export function SkiMapCanvas() {
         }
 
         // Record the set as soon as it is on screen: a page closed right after loading should still
-        // find it as the offline fallback next time
+        // find it as the offline fallback next time. The resort stays marked for offline use even
+        // if a later switch cancels this effect, since the files are already cached.
         const cached = await rememberLoadedBundle(currentResortId, loaded.files);
+        markResortOffline(currentResortId, await isResortAvailableOffline(currentResortId));
         if (!cancelled) markResortCached(currentResortId, cached);
       } catch (err) {
-        if (!cancelled) {
-          setResortError(err instanceof Error ? err.message : '加载雪场 3D 场景失败');
-        }
+        if (!cancelled) await reportFailure(err);
       }
     })();
 
     return () => {
       cancelled = true;
+      abort.abort();
     };
-  }, [currentResortId, reloadNonce, setManifest, setLoadProgress, setResortLoaded, setResortError, markResortCached]);
+  }, [
+    currentResortId,
+    reloadNonce,
+    setManifest,
+    setLoadProgress,
+    setResortLoaded,
+    setResortError,
+    revertResortLoad,
+    markResortCached,
+    markResortOffline,
+  ]);
 
   // Sync render options without rebuilding scene
   useEffect(() => {

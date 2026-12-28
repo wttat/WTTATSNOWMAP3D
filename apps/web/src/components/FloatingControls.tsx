@@ -11,10 +11,12 @@ import {
   Moon,
   Sun,
 } from 'lucide-react';
+import { canOpenResortNow } from '../bridge/assetLoader';
 import {
   requestCompassPermissionIfSupported,
   startBrowserGeolocation,
 } from '../bridge/geolocation';
+import { getResortShortName } from '../resortCatalog';
 import { useSkiMapStore } from '../store/useSkiMapStore';
 import type { CameraPreset, ResortData, ResortId, TerrainLayerMode } from '../types/resort';
 
@@ -28,6 +30,8 @@ export function FloatingControls() {
   const stopGeoRef = useRef<(() => void) | null>(null);
   // Set when locating found the user at another resort: locating resumes once that resort opens
   const resumeGpsForRef = useRef<ResortId | null>(null);
+  // Bumped on every tap of 定位, so a check that finishes after the user tapped again is dropped
+  const gpsTapRef = useRef(0);
 
   const resortData = useSkiMapStore((s) => s.resortData);
   const trailColorMode = useSkiMapStore((s) => s.trailColorMode);
@@ -48,9 +52,12 @@ export function FloatingControls() {
   const setInfoOpen = useSkiMapStore((s) => s.setInfoOpen);
   const setGps = useSkiMapStore((s) => s.setGps);
   const setResortLoading = useSkiMapStore((s) => s.setResortLoading);
+  const showNotice = useSkiMapStore((s) => s.showNotice);
+  const loadFailure = useSkiMapStore((s) => s.loadFailure);
 
   const startGps = (data: ResortData, pickNearbyResort: boolean) => {
     stopGeoRef.current?.();
+    const tap = gpsTapRef.current;
     stopGeoRef.current = startBrowserGeolocation(
       data,
       (nextState) => setGps(nextState),
@@ -60,12 +67,27 @@ export function FloatingControls() {
             onNearbyResort: (resortId) => {
               // The session has stopped itself; open the resort the user is at and locate there
               stopGeoRef.current = null;
-              resumeGpsForRef.current = resortId;
-              setResortLoading(resortId);
+              void openNearbyResort(resortId, data, tap);
             },
           }
         : {}
     );
+  };
+
+  // Offline, a resort that was never downloaded cannot open: stay and keep locating here instead
+  // of leaving the user on a failed load
+  const openNearbyResort = async (target: ResortId, here: ResortData, tap: number) => {
+    const canOpen = await canOpenResortNow(target);
+    const state = useSkiMapStore.getState();
+    if (tap !== gpsTapRef.current || state.loading || state.resortData?.id !== here.id) return;
+    if (canOpen) {
+      resumeGpsForRef.current = target;
+      setResortLoading(target);
+      return;
+    }
+    const targetName = getResortShortName(target, state.manifest);
+    showNotice(`你在${targetName}附近，但${targetName}还没离线缓存，现在没网打不开。继续在${getResortShortName(here.id, state.manifest)}定位`);
+    startGps(here, false);
   };
 
   useEffect(() => {
@@ -79,6 +101,15 @@ export function FloatingControls() {
     };
   }, [resortData?.id]);
 
+  // The resort found by locating did not open and the map went back to the previous one: keep
+  // locating there
+  useEffect(() => {
+    if (!loadFailure || resumeGpsForRef.current !== loadFailure.resortId) return;
+    resumeGpsForRef.current = null;
+    const data = useSkiMapStore.getState().resortData;
+    if (data) startGps(data, false);
+  }, [loadFailure]);
+
   const handleCycleCamera = () => {
     const idx = CAMERA_CYCLE.findIndex((c) => c.id === activeCameraPreset);
     const next = CAMERA_CYCLE[(idx + 1) % CAMERA_CYCLE.length];
@@ -87,6 +118,7 @@ export function FloatingControls() {
 
   const handleToggleGps = () => {
     if (!resortData) return;
+    gpsTapRef.current += 1;
     if (gps.status === 'locating' || gps.status === 'active' || gps.status === 'stale') {
       stopGeoRef.current?.();
       stopGeoRef.current = null;
