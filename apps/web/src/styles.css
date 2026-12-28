@@ -640,16 +640,39 @@ body,
   pointer-events: auto;
   max-width: 100%;
   display: inline-flex;
-  align-items: center;
-  gap: 3px;
   padding: 3px;
   border-radius: var(--radius-pill);
-  overflow-x: auto;
-  scrollbar-width: none;
 }
 
-.filter-bar::-webkit-scrollbar {
+/* Chips scroll inside the capsule; the capsule keeps its rounded glass edge. */
+.filter-scroll {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-radius: var(--radius-pill);
+}
+
+.filter-scroll::-webkit-scrollbar {
   display: none;
+}
+
+/* Chips hidden past an edge fade out there, so it is clear the row scrolls. */
+.filter-bar[data-more='right'] .filter-scroll {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+}
+
+.filter-bar[data-more='left'] .filter-scroll {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 28px);
+  mask-image: linear-gradient(to right, transparent, #000 28px);
+}
+
+.filter-bar[data-more='left right'] .filter-scroll {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
 }
 
 .filter-chip {
@@ -664,6 +687,7 @@ body,
   border: none;
   background: transparent;
   color: var(--text-primary);
+  font-family: inherit; /* buttons do not inherit the app font by default */
   font-size: 11.5px;
   font-weight: 600;
   line-height: 1;
@@ -671,10 +695,29 @@ body,
   transition: background 0.18s var(--spring), color 0.18s ease, transform 0.14s var(--spring);
 }
 
-.filter-chip > span {
-  display: inline-flex;
-  align-items: center;
+/* Trim the text box to cap height and baseline, so centering it centers the letters themselves
+   whatever the font's ascent and descent; the dot then sits on the text's middle. */
+.chip-text {
+  display: block;
   line-height: 1;
+  white-space: nowrap;
+  text-box: trim-both cap alphabetic;
+}
+
+/* Tighter spacing when the chips would not fit the screen at full size */
+.filter-bar[data-fit='compact'] .filter-scroll {
+  gap: 1px;
+}
+
+.filter-bar[data-fit='compact'] .filter-chip {
+  gap: 3px;
+  padding: 0 5px;
+  font-size: 11px;
+}
+
+.filter-bar[data-fit='compact'] .chip-count {
+  margin-left: 3px;
+  font-size: 10.5px;
 }
 
 .filter-chip:active {
@@ -700,6 +743,7 @@ body,
 }
 
 .chip-count {
+  margin-left: 4px;
   font-size: 11px;
   line-height: 1;
   opacity: 0.68;
