@@ -30,6 +30,10 @@ export class TrailLayer {
   private pulseGroup = new THREE.Group();
   private pulseMeshes: THREE.Mesh[] = [];
   private activeRunPoints: RunPoint[] = [];
+  private pulseRunId: string | null = null;
+  // Shared by all pulse markers: rebuilding markers must never dispose and recompile a material
+  private readonly pulseGeometry = new THREE.ConeGeometry(7.5, 18, 6).rotateX(Math.PI / 2);
+  private readonly pulseMaterial = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
   private pulsePhase = 0;
 
   private cursorGroup = new THREE.Group();
@@ -234,11 +238,10 @@ export class TrailLayer {
   }
 
   private rebuildPulseMarkers(run: SkiRun | null): void {
-    for (const m of this.pulseMeshes) {
-      m.geometry.dispose();
-      (m.material as THREE.Material).dispose();
-      this.pulseGroup.remove(m);
-    }
+    // Called on every visual state update (filter, selection, day/night); only a new run needs new markers
+    if ((run?.id ?? null) === this.pulseRunId) return;
+    this.pulseRunId = run?.id ?? null;
+    for (const m of this.pulseMeshes) this.pulseGroup.remove(m);
     this.pulseMeshes = [];
     this.activeRunPoints = [];
 
@@ -252,10 +255,7 @@ export class TrailLayer {
 
     const count = Math.min(8, Math.max(3, Math.floor(run.metrics.length3dM / 320)));
     for (let i = 0; i < count; i++) {
-      const coneGeo = new THREE.ConeGeometry(7.5, 18, 6);
-      coneGeo.rotateX(Math.PI / 2);
-      const mat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
-      const mesh = new THREE.Mesh(coneGeo, mat);
+      const mesh = new THREE.Mesh(this.pulseGeometry, this.pulseMaterial);
       mesh.renderOrder = 10;
       this.pulseGroup.add(mesh);
       this.pulseMeshes.push(mesh);
@@ -325,6 +325,8 @@ export class TrailLayer {
 
   public dispose(): void {
     this.clearRuns();
+    this.pulseGeometry.dispose();
+    this.pulseMaterial.dispose();
     this.cursorGroup.traverse((obj) => {
       if ((obj as THREE.Mesh).isMesh) {
         const m = obj as THREE.Mesh;

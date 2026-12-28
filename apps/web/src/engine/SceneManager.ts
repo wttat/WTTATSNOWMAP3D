@@ -61,6 +61,34 @@ const GPS_DOT_COLOR = 0x0ea5e9;
 // Last known position while the GPS signal is lost
 const GPS_STALE_DOT_COLOR = 0x94a3b8;
 
+/** The day timelapse runs from before sunrise to after sunset in this many seconds. */
+const SUN_TIMELAPSE_SEC = 8.5;
+/** How often the timelapse reports its hour to the UI clock and slider. */
+const SUN_HOUR_REPORT_MS = 100;
+// Sun simulation palette, allocated once because the timelapse restyles the sky every frame
+const SKY = {
+  night: new THREE.Color(0x0b132b),
+  nightSun: new THREE.Color(0x93c5fd),
+  nightHemiSky: new THREE.Color(0x4f78c4),
+  nightHemiGround: new THREE.Color(0x162238),
+  dawn: new THREE.Color(0x2e356e),
+  golden: new THREE.Color(0xf7d8b5),
+  goldenOvercast: new THREE.Color(0xc8d6e8),
+  goldenSunLow: new THREE.Color(0xff8e42),
+  goldenSunHigh: new THREE.Color(0xffe7b3),
+  goldenHemiLow: new THREE.Color(0x6b93d6),
+  goldenHemiHigh: new THREE.Color(0xaed0f7),
+  goldenGroundLow: new THREE.Color(0x4f6482),
+  goldenGroundHigh: new THREE.Color(0x7c93b0),
+  day: new THREE.Color(0xdbeafe),
+  dayHigh: new THREE.Color(0xbfdbfe),
+  dayOvercast: new THREE.Color(0xcbd5e1),
+  daySunLow: new THREE.Color(0xfff4d6),
+  daySunHigh: new THREE.Color(0xfffdf7),
+  dayHemiSky: new THREE.Color(0xd8ecff),
+  dayHemiGround: new THREE.Color(0x7a92b0),
+};
+
 export class SceneManager {
   private container: HTMLElement;
   private callbacks: SceneCallbacks;
@@ -114,6 +142,15 @@ export class SceneManager {
     hour: 11.5,
     cloudCoverPct: null,
   };
+  // Running day timelapse; the scene owns the hour while it plays
+  private sunTimelapse: { onHour: (hour: number) => void; lastReportAt: number } | null = null;
+  // Day or night look the sun simulation last gave the terrain and trails; null forces a restyle
+  private appliedSolarNight: boolean | null = null;
+  private readonly sunSkyColor = new THREE.Color();
+  private readonly sunFog = new THREE.FogExp2(0xdbeafe, 0.000048);
+  private readonly sunColor = new THREE.Color();
+  private readonly sunHemiSky = new THREE.Color();
+  private readonly sunHemiGround = new THREE.Color();
 
   private tween: CameraTween | null = null;
   private profileFollow: { pos: THREE.Vector3; target: THREE.Vector3 } | null = null;
@@ -298,6 +335,7 @@ export class SceneManager {
     this.profileFollow = null;
     this.sunSchedule = null;
     this.sunScheduleDate = '';
+    this.appliedSolarNight = null;
     this.selectedRunId = null;
     this.selectedLiftId = null;
     this.selectedGladeId = null;
@@ -358,8 +396,10 @@ export class SceneManager {
       this.applySolarLighting();
       return;
     }
+    this.appliedSolarNight = null;
     this.terrainLayer.setShadowsEnabled(false);
     this.sunLight.castShadow = false;
+    this.sunLight.shadow.intensity = 1;
     this.sunLayer.update({
       visible: false,
       showArc: false,
@@ -401,24 +441,77 @@ export class SceneManager {
     hour: number;
     cloudCoverPct: number | null;
   }): void {
-    this.sunSimState = params;
+    const wasEnabled = this.sunSimState.enabled;
+    // While the timelapse plays the scene owns the hour; the store hour only follows it for the clock
+    const hour = this.sunTimelapse && wasEnabled && params.enabled ? this.sunSimState.hour : params.hour;
+    this.sunSimState = { ...params, hour };
     if (!params.enabled) {
       this.setEnvironment(this.terrainMode, this.nightMode);
       return;
     }
-    this.applySolarLighting();
+    this.applySolarLighting(!wasEnabled);
   }
 
-  private applySolarLighting(): void {
+  /**
+   * Plays the day from shortly before sunrise to after sunset inside the render loop, so no React
+   * state changes per frame. onHour receives the hour every SUN_HOUR_REPORT_MS for the clock.
+   */
+  public startSunTimelapse(onHour: (hour: number) => void): void {
+    this.sunTimelapse = { onHour, lastReportAt: 0 };
+  }
+
+  /** Stops the timelapse and returns the hour it reached, or null if it was not playing. */
+  public stopSunTimelapse(): number | null {
+    if (!this.sunTimelapse) return null;
+    this.sunTimelapse = null;
+    return this.sunSimState.hour;
+  }
+
+  private advanceSunTimelapse(dt: number, now: number): void {
+    const timelapse = this.sunTimelapse;
+    if (!timelapse || !this.resort || !this.sunSimState.enabled || this.nightMode) return;
+    const schedule = this.ensureSunSchedule();
+    const minHour = Math.max(5.5, schedule.sunriseHour - 0.6);
+    const maxHour = Math.min(20.5, schedule.sunsetHour + 0.8);
+    let hour = this.sunSimState.hour + (dt * (maxHour - minHour)) / SUN_TIMELAPSE_SEC;
+    if (hour > maxHour) hour = minHour;
+    this.sunSimState.hour = hour;
+    this.applySunPosition();
+    if (now - timelapse.lastReportAt >= SUN_HOUR_REPORT_MS) {
+      timelapse.lastReportAt = now;
+      timelapse.onHour(Math.round(hour * 100) / 100);
+    }
+  }
+
+  private ensureSunSchedule(): DaySunSchedule {
+    const resort = this.resort!;
+    const { dateIso } = this.sunSimState;
+    if (!this.sunSchedule || this.sunScheduleDate !== dateIso) {
+      const { centerLat, centerLng } = resort.projection;
+      this.sunSchedule = computeDaySunSchedule(centerLat, centerLng, dateIso, resort.timeZone);
+      this.sunScheduleDate = dateIso;
+      this.sunLayer.setSchedule(this.sunSchedule, resort.bounds.radiusM);
+    }
+    return this.sunSchedule;
+  }
+
+  /** restyleLayers re-applies the day or night look to terrain and trails even if it did not change. */
+  private applySolarLighting(restyleLayers = true): void {
+    if (!this.resort) return;
+    if (restyleLayers) this.appliedSolarNight = null;
+    this.applySunPosition();
+  }
+
+  /**
+   * Moves the sun and recolours sky and lights for the current hour. Runs every frame during the
+   * timelapse, so it only touches uniforms; terrain and trail materials change only when day turns
+   * to night or back.
+   */
+  private applySunPosition(): void {
     if (!this.resort) return;
     const { dateIso, hour, showArc, cloudCoverPct } = this.sunSimState;
     const { centerLat, centerLng } = this.resort.projection;
-
-    if (!this.sunSchedule || this.sunScheduleDate !== dateIso) {
-      this.sunSchedule = computeDaySunSchedule(centerLat, centerLng, dateIso, this.resort.timeZone);
-      this.sunScheduleDate = dateIso;
-      this.sunLayer.setSchedule(this.sunSchedule, this.resort.bounds.radiusM);
-    }
+    this.ensureSunSchedule();
 
     const solar = computeSolarPosition(centerLat, centerLng, dateIso, hour, this.resort.timeZone);
     const cloudFrac = cloudCoverPct !== null ? Math.max(0, Math.min(1, cloudCoverPct / 100)) : 0.2;
@@ -432,7 +525,11 @@ export class SceneManager {
     });
 
     const isSolarNight = solar.altitudeDeg <= -2;
-    this.terrainLayer.setMode(this.terrainMode, isSolarNight);
+    if (isSolarNight !== this.appliedSolarNight) {
+      this.appliedSolarNight = isSolarNight;
+      this.terrainLayer.setMode(this.terrainMode, isSolarNight);
+      this.syncVisualState();
+    }
 
     // Position directional sunlight along exact astronomical vector
     const dist = Math.max(4200, this.resort.bounds.radiusM * 2.4);
@@ -441,43 +538,47 @@ export class SceneManager {
     this.sunLight.target.position.set(0, 0, 0);
     this.sunLight.target.updateMatrixWorld();
 
+    // Shadows stay switched on while the simulation runs and the low sun turns them off through their
+    // intensity, a uniform. Toggling castShadow/receiveShadow changes the shader of every lit
+    // material, which stalled the timelapse at each sunrise and sunset.
     const castShadows = solar.altitudeDeg > 1.5;
-    this.terrainLayer.setShadowsEnabled(castShadows);
-    this.sunLight.castShadow = castShadows;
+    this.terrainLayer.setShadowsEnabled(true);
+    this.sunLight.castShadow = true;
+    this.sunLight.shadow.intensity = castShadows ? 1 : 0;
 
     // Interpolate atmospheric sky, sunlight color temperature & shadow contrast
-    const skyColor = new THREE.Color();
-    const sunColor = new THREE.Color();
-    const hemiSky = new THREE.Color();
-    const hemiGround = new THREE.Color();
+    const skyColor = this.sunSkyColor;
+    const sunColor = this.sunColor;
+    const hemiSky = this.sunHemiSky;
+    const hemiGround = this.sunHemiGround;
 
     if (solar.altitudeDeg <= -2) {
-      skyColor.setHex(0x0b132b);
-      sunColor.setHex(0x93c5fd);
-      hemiSky.setHex(0x4f78c4);
-      hemiGround.setHex(0x162238);
+      skyColor.copy(SKY.night);
+      sunColor.copy(SKY.nightSun);
+      hemiSky.copy(SKY.nightHemiSky);
+      hemiGround.copy(SKY.nightHemiGround);
       this.sunLight.intensity = 0.24;
       this.hemiLight.intensity = 0.42;
       this.fillLight.intensity = 0.22;
     } else if (solar.altitudeDeg < 14) {
       // Golden hour / sunrise / sunset: warm golden direct sun + crisp alpine ice-blue sky fill in shadows
       const t = Math.max(0, Math.min(1, (solar.altitudeDeg + 2) / 16));
-      skyColor.lerpColors(new THREE.Color(0x2e356e), new THREE.Color(0xf7d8b5), t);
-      skyColor.lerp(new THREE.Color(0xc8d6e8), cloudFrac * 0.48);
-      sunColor.lerpColors(new THREE.Color(0xff8e42), new THREE.Color(0xffe7b3), t);
-      hemiSky.lerpColors(new THREE.Color(0x6b93d6), new THREE.Color(0xaed0f7), t);
-      hemiGround.lerpColors(new THREE.Color(0x4f6482), new THREE.Color(0x7c93b0), t);
+      skyColor.lerpColors(SKY.dawn, SKY.golden, t);
+      skyColor.lerp(SKY.goldenOvercast, cloudFrac * 0.48);
+      sunColor.lerpColors(SKY.goldenSunLow, SKY.goldenSunHigh, t);
+      hemiSky.lerpColors(SKY.goldenHemiLow, SKY.goldenHemiHigh, t);
+      hemiGround.lerpColors(SKY.goldenGroundLow, SKY.goldenGroundHigh, t);
       this.sunLight.intensity = (1.05 + t * 1.15) * clearness;
       this.hemiLight.intensity = 0.68 + t * 0.3 + cloudFrac * 0.28;
       this.fillLight.intensity = 0.24;
     } else {
       // Crisp alpine daytime
       const elevBoost = Math.min(1, (solar.altitudeDeg - 14) / 26);
-      skyColor.lerpColors(new THREE.Color(0xdbeafe), new THREE.Color(0xbfdbfe), elevBoost);
-      skyColor.lerp(new THREE.Color(0xcbd5e1), cloudFrac * 0.62);
-      sunColor.lerpColors(new THREE.Color(0xfff4d6), new THREE.Color(0xfffdf7), elevBoost);
-      hemiSky.setHex(0xd8ecff);
-      hemiGround.setHex(0x7a92b0);
+      skyColor.lerpColors(SKY.day, SKY.dayHigh, elevBoost);
+      skyColor.lerp(SKY.dayOvercast, cloudFrac * 0.62);
+      sunColor.lerpColors(SKY.daySunLow, SKY.daySunHigh, elevBoost);
+      hemiSky.copy(SKY.dayHemiSky);
+      hemiGround.copy(SKY.dayHemiGround);
       // Crisp sun-to-sky contrast makes sunlit slopes bright snow-white and shaded valleys cool glacier blue
       this.sunLight.intensity = (1.85 + elevBoost * 0.45) * clearness;
       this.hemiLight.intensity = 0.72 + cloudFrac * 0.48;
@@ -485,7 +586,9 @@ export class SceneManager {
     }
 
     this.scene.background = skyColor;
-    this.scene.fog = new THREE.FogExp2(skyColor.getHex(), isSolarNight ? 0.000075 : 0.000048);
+    this.sunFog.color.copy(skyColor);
+    this.sunFog.density = isSolarNight ? 0.000075 : 0.000048;
+    this.scene.fog = this.sunFog;
     this.sunLight.color.copy(sunColor);
     this.hemiLight.color.copy(hemiSky);
     this.hemiLight.groundColor.copy(hemiGround);
@@ -494,24 +597,11 @@ export class SceneManager {
     if (castShadows) {
       this.renderer.shadowMap.needsUpdate = true;
     }
-
-    this.trailLayer.applyVisualState({
-      filter: this.currentFilter,
-      selectedRunId: this.selectedRunId,
-      highlightedRunIds: this.getHighlightedRunIds(),
-      nightMode: this.nightMode || isSolarNight,
-    });
   }
 
-  private getHighlightedRunIds(): Set<string> {
-    const set = new Set<string>();
-    if (this.resort && this.selectedLiftId) {
-      const lift = this.resort.lifts.find((l) => l.id === this.selectedLiftId);
-      if (lift) {
-        for (const rid of lift.servesRunIds) set.add(rid);
-      }
-    }
-    return set;
+  /** Trails use their night look in night mode and while the simulated sun is below the horizon. */
+  private trailNightMode(): boolean {
+    return this.nightMode || (this.sunSimState.enabled && this.appliedSolarNight === true);
   }
 
   public setTrailColorMode(mode: TrailColorMode): void {
@@ -878,7 +968,7 @@ export class SceneManager {
       filter: this.currentFilter,
       selectedRunId: this.selectedRunId,
       highlightedRunIds,
-      nightMode: this.nightMode,
+      nightMode: this.trailNightMode(),
     });
     this.liftLayer.applyVisualState({
       selectedLiftId: this.selectedLiftId,
@@ -1017,6 +1107,7 @@ export class SceneManager {
         }
       }
 
+      this.advanceSunTimelapse(dt, now);
       this.controls.update();
       this.trailLayer.update(dt);
       this.liftLayer.update(dt);

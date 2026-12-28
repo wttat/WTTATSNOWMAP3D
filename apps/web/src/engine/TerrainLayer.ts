@@ -198,17 +198,20 @@ export class TerrainLayer {
     this.activeMode = mode;
     this.activeNight = nightMode;
     if (!this.material) return;
+    let map = this.winterTex;
     if (mode === 'satellite') {
       if (this.satelliteTex) {
-        this.material.map = this.satelliteTex;
+        map = this.satelliteTex;
       } else {
-        this.material.map = this.winterTex;
         this.ensureSatelliteTextureLoaded();
       }
     } else if (mode === 'slope') {
-      this.material.map = this.slopeTex;
-    } else {
-      this.material.map = this.winterTex;
+      map = this.slopeTex;
+    }
+    // Colour and roughness are uniforms; only swapping the texture asks for a new shader program
+    if (this.material.map !== map) {
+      this.material.map = map;
+      this.material.needsUpdate = true;
     }
     if (nightMode && mode !== 'slope') {
       this.material.color.setHex(0x64748b);
@@ -217,7 +220,6 @@ export class TerrainLayer {
       this.material.color.setHex(0xffffff);
       this.material.roughness = mode === 'slope' ? 0.94 : 0.88;
     }
-    this.material.needsUpdate = true;
   }
 
   /**

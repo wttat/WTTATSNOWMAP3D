@@ -28,6 +28,7 @@ export function SkiMapCanvas() {
   const sunPanelOpen = useSkiMapStore((s) => s.sunPanelOpen);
   const sunDateIso = useSkiMapStore((s) => s.sunDateIso);
   const sunHour = useSkiMapStore((s) => s.sunHour);
+  const sunPlaying = useSkiMapStore((s) => s.sunPlaying);
   const resortWeather = useSkiMapStore((s) => s.resortWeather);
   const animateLifts = useSkiMapStore((s) => s.animateLifts);
   const showLabels = useSkiMapStore((s) => s.showLabels);
@@ -40,6 +41,7 @@ export function SkiMapCanvas() {
   const gps = useSkiMapStore((s) => s.gps);
 
   const setManifest = useSkiMapStore((s) => s.setManifest);
+  const setSunHour = useSkiMapStore((s) => s.setSunHour);
   const setLoadProgress = useSkiMapStore((s) => s.setLoadProgress);
   const setResortLoaded = useSkiMapStore((s) => s.setResortLoaded);
   const setResortError = useSkiMapStore((s) => s.setResortError);
@@ -203,6 +205,25 @@ export function SkiMapCanvas() {
       cloudCoverPct,
     });
   }, [sunMode, sunPanelOpen, sunDateIso, sunHour, nightMode, resortWeather, resortData]);
+
+  // The day timelapse runs in the render loop; the store hour follows it ten times a second for the
+  // clock and slider instead of every frame
+  useEffect(() => {
+    const mgr = managerRef.current;
+    if (!mgr || !sunPlaying) return;
+    let reported = useSkiMapStore.getState().sunHour;
+    mgr.startSunTimelapse((hour) => {
+      reported = hour;
+      setSunHour(hour);
+    });
+    return () => {
+      const hour = mgr.stopSunTimelapse();
+      // Pausing keeps the frame on screen, unless the slider has just set another hour
+      if (hour !== null && useSkiMapStore.getState().sunHour === reported) {
+        setSunHour(Math.round(hour * 100) / 100);
+      }
+    };
+  }, [sunPlaying, setSunHour]);
 
   useEffect(() => {
     managerRef.current?.setAnimateLifts(animateLifts);

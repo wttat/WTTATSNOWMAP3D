@@ -332,6 +332,70 @@ describe('TrailLayer opaque default rendering', () => {
   });
 });
 
+describe('TrailLayer selected-run pulse markers', () => {
+  const run = (id: string, lengthM: number): SkiRun => ({
+    id,
+    code: id,
+    nameZh: id,
+    nameEn: id,
+    difficulty: 'advanced',
+    difficultyCn: '高级道',
+    isLit: false,
+    metrics: {
+      length3dM: lengthM,
+      horizLengthM: lengthM,
+      verticalDropM: 200,
+      maxElevM: 2000,
+      minElevM: 1800,
+      avgSlopeDeg: 20,
+      avgSlopePct: 36,
+      maxSlopeDeg: 25,
+      maxSlopePct: 47,
+    },
+    servedByLiftIds: [],
+    segments: [{ difficulty: 'advanced', points: [[0, 100, 0, 2000, 20, 0], [0, 40, 200, 1800, 20, 210]] }],
+    profile: [],
+  });
+  const state = (selectedRunId: string | null, nightMode = false) => ({
+    filter: 'all' as const,
+    selectedRunId,
+    highlightedRunIds: new Set<string>(),
+    nightMode,
+  });
+  const pulses = (trails: TrailLayer) => {
+    const meshes: THREE.Mesh[] = [];
+    trails.group.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh && (o as THREE.Mesh).renderOrder === 10) meshes.push(o as THREE.Mesh);
+    });
+    return meshes;
+  };
+
+  it('keeps the same markers when the visual state is reapplied, so no shader is rebuilt per frame', () => {
+    const trails = new TrailLayer();
+    trails.setRuns([run('a', 1600), run('b', 900)], 'difficulty', flatTrailGrid);
+    trails.applyVisualState(state('a'));
+    const first = pulses(trails);
+    expect(first).toHaveLength(5);
+    const material = first[0].material as THREE.Material;
+    let disposed = 0;
+    material.addEventListener('dispose', () => disposed++);
+
+    // The sun timelapse and filters reapply the visual state many times with the same selection
+    for (let i = 0; i < 30; i++) trails.applyVisualState(state('a', i % 2 === 0));
+    const again = pulses(trails);
+    expect(again).toHaveLength(first.length);
+    expect(again.every((mesh, i) => mesh === first[i])).toBe(true);
+
+    trails.applyVisualState(state('b'));
+    const second = pulses(trails);
+    expect(second).toHaveLength(3);
+    expect(second[0].material).toBe(material);
+    trails.applyVisualState(state(null));
+    expect(pulses(trails)).toHaveLength(0);
+    expect(disposed).toBe(0);
+  });
+});
+
 describe('3D compass heading projection', () => {
   it('points North up when looking North, left when looking East, right when looking West, and avoids top-down gimbal lock', () => {
     const cam = new THREE.PerspectiveCamera(45, 1, 1, 5000);

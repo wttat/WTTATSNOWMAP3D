@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
 import { Cloud, Pause, Play, RotateCcw, Sun, Sunrise, Sunset, X } from 'lucide-react';
 import { formatUvMeta } from '../bridge/weather';
 import {
@@ -45,29 +45,6 @@ export function SunControlBar() {
       resortData.timeZone
     );
   }, [resortData, sunDateIso, sunHour]);
-
-  // Smooth 8-second full-day timelapse animation across sunrise -> sunset
-  useEffect(() => {
-    if (!sunPlaying || !schedule) return;
-    let rafId = 0;
-    let last = performance.now();
-    const minH = Math.max(5.5, schedule.sunriseHour - 0.6);
-    const maxH = Math.min(20.5, schedule.sunsetHour + 0.8);
-    const hoursPerSec = (maxH - minH) / 8.5;
-
-    const step = (now: number) => {
-      const dt = Math.min(0.08, (now - last) / 1000);
-      last = now;
-      const cur = useSkiMapStore.getState().sunHour;
-      let next = cur + dt * hoursPerSec;
-      if (next > maxH) next = minH;
-      setSunHour(Number(next.toFixed(2)));
-      rafId = requestAnimationFrame(step);
-    };
-
-    rafId = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(rafId);
-  }, [sunPlaying, schedule, setSunHour]);
 
   if (!sunPanelOpen || !resortData || !schedule || !solar || selectedRunId || selectedLiftId || selectedGladeId) {
     return null;
