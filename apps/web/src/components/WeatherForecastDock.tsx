@@ -54,7 +54,8 @@ export function WeatherForecastDock() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [level, setLevel] = useState<'summit' | 'base'>('summit');
-  const [collapsed, setCollapsed] = useState(false);
+  // Starts as the one-line pill so the map stays clear; tap it for the 7-day forecast.
+  const [collapsed, setCollapsed] = useState(true);
   const [selectedDayIdx, setSelectedDayIdx] = useState<number | null>(null);
   const [skiHoursOnly, setSkiHoursOnly] = useState(true);
   const hourlyScrollRef = useRef<HTMLDivElement | null>(null);
