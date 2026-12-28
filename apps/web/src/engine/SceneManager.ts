@@ -57,6 +57,10 @@ export function computeCompassRotationDeg(camera: THREE.Camera): number {
   return (Math.atan2(_viewNorth.x, _viewNorth.y) * 180) / Math.PI;
 }
 
+const GPS_DOT_COLOR = 0x0ea5e9;
+// Last known position while the GPS signal is lost
+const GPS_STALE_DOT_COLOR = 0x94a3b8;
+
 export class SceneManager {
   private container: HTMLElement;
   private callbacks: SceneCallbacks;
@@ -82,6 +86,7 @@ export class SceneManager {
   private gpsGroup = new THREE.Group();
   private gpsPulseRing: THREE.Mesh;
   private gpsHeadingCone: THREE.Mesh;
+  private gpsDotMaterial: THREE.MeshBasicMaterial;
   private readonly terrainRaycaster = new THREE.Raycaster();
   private readonly rayOrigin = new THREE.Vector3();
   private readonly downDir = new THREE.Vector3(0, -1, 0);
@@ -215,8 +220,8 @@ export class SceneManager {
 
     // Live GPS glowing blue beacon + compass heading wedge
     const dotGeo = new THREE.SphereGeometry(12, 16, 16);
-    const dotMat = new THREE.MeshBasicMaterial({ color: 0x0ea5e9 });
-    const dotMesh = new THREE.Mesh(dotGeo, dotMat);
+    this.gpsDotMaterial = new THREE.MeshBasicMaterial({ color: GPS_DOT_COLOR });
+    const dotMesh = new THREE.Mesh(dotGeo, this.gpsDotMaterial);
     const haloGeo = new THREE.RingGeometry(16, 26, 24);
     haloGeo.rotateX(-Math.PI / 2);
     const haloMat = new THREE.MeshBasicMaterial({
@@ -671,10 +676,14 @@ export class SceneManager {
     }
   }
 
+  /**
+   * Places the GPS beacon on the terrain (one raycast, so call it per position fix, not per compass
+   * event). shouldFly moves the camera to it; stale greys it out while the signal is lost.
+   */
   public setGpsLocalPosition(
     pos: [number, number, number] | null,
-    headingDeg?: number | null,
-    shouldFly = false
+    shouldFly = false,
+    stale = false
   ): void {
     if (!pos) {
       this.gpsGroup.visible = false;
@@ -695,14 +704,8 @@ export class SceneManager {
 
     this.gpsGroup.visible = true;
     this.gpsGroup.position.set(pos[0], snappedY, pos[2]);
-
-    if (typeof headingDeg === 'number' && Number.isFinite(headingDeg)) {
-      this.gpsHeadingCone.visible = true;
-      // Compass 0° = North (-Z), clockwise positive => rotation.y = -headingRad
-      this.gpsHeadingCone.rotation.y = (-headingDeg * Math.PI) / 180;
-    } else {
-      this.gpsHeadingCone.visible = false;
-    }
+    this.gpsDotMaterial.color.setHex(stale ? GPS_STALE_DOT_COLOR : GPS_DOT_COLOR);
+    this.gpsPulseRing.visible = !stale;
 
     if (shouldFly) {
       this.flyToPose({
@@ -710,6 +713,17 @@ export class SceneManager {
         target: [pos[0], snappedY, pos[2]],
       });
     }
+  }
+
+  /** Beacon wedge direction in scene degrees (clockwise from -Z), or null to hide it. No raycast. */
+  public setGpsHeading(headingDeg: number | null): void {
+    if (headingDeg === null || !Number.isFinite(headingDeg)) {
+      this.gpsHeadingCone.visible = false;
+      return;
+    }
+    this.gpsHeadingCone.visible = true;
+    // Compass 0° = North (-Z), clockwise positive => rotation.y = -headingRad
+    this.gpsHeadingCone.rotation.y = (-headingDeg * Math.PI) / 180;
   }
 
   public setCompassDialElement(el: HTMLElement | null): void {

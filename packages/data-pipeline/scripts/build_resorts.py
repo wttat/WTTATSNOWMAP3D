@@ -34,6 +34,7 @@ import numpy as np
 import yaml
 from PIL import Image
 
+from resort_footprint import resort_footprint
 from resort_schema import SURFACE_LIFT_TYPES
 
 CURL_BIN = shutil.which("curl.exe") or shutil.which("curl") or "curl"
@@ -1562,6 +1563,8 @@ def build_resort(slug: str, raw_bundle: dict[str, Any], *, out_dir: Path) -> dic
         "liftCount": len(lifts_out),
         "aerialLiftCount": resort_json["summary"]["aerialLiftCount"],
         "nightSkiing": resort_json["summary"]["nightSkiing"],
+        # Read back from disk so the footprint is computed from exactly what validate_bundle.py sees
+        "footprint": resort_footprint(json.loads((out_dir / "resort.json").read_text(encoding="utf-8"))),
         "bundleBytes": total_bytes,
         "files": files_meta,
     }

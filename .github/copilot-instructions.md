@@ -18,6 +18,9 @@ This repository hosts **WTTATSNOWMAP3D**, a zero-backend iOS mobile-web / PWA 3D
 - **Coordinate System (Zero GCJ-02 Offset)**:
   - All terrain, trails, lifts, spots, satellite textures, and browser `navigator.geolocation` coordinates are strictly **WGS-84** projected into metric local UTM coordinates (`x = easting - originE`, `z = -(northing - originN)`, `y = (elevM - baseElevM) * verticalExaggeration`).
   - `apps/web/src/engine/projection.ts` must mirror `packages/data-pipeline/scripts/build_resorts.py` exactly.
+  - iOS `webkitCompassHeading` is relative to magnetic north. Convert it with `magneticDeclinationDeg` (WMM2025, `engine/magneticDeclination.ts`, valid until 2029-12-31) plus `trueNorthGridBearingDeg` before rotating anything in the scene.
+  - Compass events arrive 60 times a second: send headings through `subscribeGpsHeading` straight to `SceneManager.setGpsHeading`, never through React state, and never raycast per compass event.
+  - `manifest.json` lists each resort's `footprint` (hull of runs and lifts, `scripts/resort_footprint.py`); `validate_bundle.py` recomputes it, and the app uses it to open the resort the user is at when they tap locate.
 - **Weather, UV & Wind Display**:
   - Uses live free Open-Meteo (`apps/web/src/bridge/weather.ts`) queried at both summit (`bounds.maxElevM`) and base (`bounds.minElevM`) elevations for 7-day daily + 168h hourly breakdown (including `cloud_cover`, `direct_radiation`, `uv_index`, `uv_index_max`).
   - Wind force is displayed using the **Chinese WMO Beaufort scale (蒲福风级, 0–12级)** with `>= 6级` highlighted as high-wind warning.
