@@ -659,9 +659,9 @@ def parse_bilingual_name(
     elif re.match(r"^[A-Za-z]\d+$", zh):
         code = zh.upper()
 
-    if preserve_english_name:
-        en = en if zh_parts else raw_name.strip()
-    elif en:
+    # English-name resorts keep the first English name as written ("7th Heaven" stays whole). Later
+    # comma parts are other names for the same feature, e.g. Squamish and Lil'wat names at Whistler.
+    if en and not preserve_english_name:
         m_en = re.match(r"^([A-Za-z]?\d+[A-Za-z]?)\s*(?:[-–—]\s*|\s+)?(.*)$", en)
         if m_en and m_en.group(2).strip():
             en = m_en.group(2).strip()
@@ -755,6 +755,9 @@ def process_run_segment(
                     max_slope_deg = ang
     if max_slope_deg == 0.0 and slopes_deg:
         max_slope_deg = max(slopes_deg)
+    # Somewhere the run is at least as steep as its overall average (short pieces have no full window).
+    if cum_horiz[-1] > 0.0:
+        max_slope_deg = max(max_slope_deg, math.degrees(math.atan2(max(elevs) - min(elevs), cum_horiz[-1])))
 
     points: list[list[float]] = []
     for i, (x, z) in enumerate(sampled_xz):
@@ -1049,6 +1052,173 @@ def build_lift_3d(
     return lift_obj
 
 
+# How OpenSkiData pieces sharing one run name become runs (see split_run_group).
+RUN_PIECE_JOIN_M = 40.0  # pieces this close are physically connected
+RUN_GAP_ALWAYS_BRIDGE_M = 150.0  # a downhill continuation after a shorter hole is the same run
+RUN_GAP_MAX_BRIDGE_M = 1000.0  # never bridge a longer hole
+RUN_GAP_ELEV_OVERLAP_M = 15.0  # DEM noise allowed where a hole's two ends meet
+RUN_GAP_SLOPE_MARGIN_DEG = 5.0  # a hole may be this much steeper than the steepest mapped piece
+RUN_SAME_AREA_M = 400.0  # unbridged pieces closer than this (bowl/glade lines) stay one run
+
+
+def _min_piece_distance(a: np.ndarray, b: np.ndarray) -> float:
+    diff = a[:, None, :] - b[None, :, :]
+    return float(np.sqrt(np.min(np.einsum("ijk,ijk->ij", diff, diff))))
+
+
+def _connected_groups(n: int, edges: list[tuple[int, int]]) -> list[list[int]]:
+    parent = list(range(n))
+
+    def find(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for i, j in edges:
+        parent[find(i)] = find(j)
+    groups: dict[int, list[int]] = {}
+    for i in range(n):
+        groups.setdefault(find(i), []).append(i)
+    return list(groups.values())
+
+
+def _union_length(intervals: list[tuple[float, float]]) -> float:
+    total = 0.0
+    cur_lo = cur_hi = None
+    for lo, hi in sorted(intervals):
+        if cur_hi is None or lo > cur_hi:
+            if cur_hi is not None:
+                total += cur_hi - cur_lo
+            cur_lo, cur_hi = lo, hi
+        else:
+            cur_hi = max(cur_hi, hi)
+    if cur_hi is not None:
+        total += cur_hi - cur_lo
+    return total
+
+
+def split_run_group(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Turn the OpenSkiData pieces that share one run name into one or more runs.
+
+    OSM often maps one run as several ways, leaves holes between them, or reuses a name for
+    unrelated trails on other parts of the mountain. Pieces that touch form a cluster. A cluster
+    that carries on downhill after a hole is bridged: the hole counts towards length, drop and
+    average slope. Clusters near each other (parallel lines through a bowl or glade) stay one run
+    without bridging. Anything else becomes a separate run with the same name.
+
+    Drop is the elevation range the run actually covers. Average slope weights each piece by its
+    horizontal length, so parallel lines are not stretched into one long, flat run.
+    """
+    n = len(items)
+    xz = [np.array([[p[0], p[2]] for p in it["seg"]["points"]], dtype=float) for it in items]
+    dist = np.zeros((n, n))
+    touching: list[tuple[int, int]] = []
+    for i in range(n):
+        for j in range(i + 1, n):
+            dist[i, j] = dist[j, i] = _min_piece_distance(xz[i], xz[j])
+            if dist[i, j] <= RUN_PIECE_JOIN_M:
+                touching.append((i, j))
+
+    clusters: list[dict[str, Any]] = []
+    for idx in _connected_groups(n, touching):
+        segs = [items[i]["seg"] for i in idx]
+        pts = [p for s in segs for p in s["points"]]
+        top_pt = max(pts, key=lambda p: p[3])
+        bot_pt = min(pts, key=lambda p: p[3])
+        clusters.append({
+            "idx": sorted(idx, key=lambda i: items[i]["seg"]["startElevM"], reverse=True),
+            "top": max(s["maxElevM"] for s in segs),
+            "bot": min(s["minElevM"] for s in segs),
+            "topXZ": (top_pt[0], top_pt[2]),
+            "botXZ": (bot_pt[0], bot_pt[2]),
+            "horiz": sum(s["horizLengthM"] for s in segs),
+            "length3d": sum(s["length3dM"] for s in segs),
+            "descent": sum(s["maxElevM"] - s["minElevM"] for s in segs),
+            "maxSlope": max(s["maxSlopeDeg"] for s in segs),
+        })
+    clusters.sort(key=lambda c: c["top"], reverse=True)
+    m = len(clusters)
+
+    # Each cluster may carry on from at most one higher cluster: the nearest acceptable hole.
+    bridged_from: dict[int, tuple[int, float, float]] = {}  # lower -> (upper, hole horizontal m, hole drop m)
+    for b in range(1, m):
+        lower = clusters[b]
+        best: tuple[int, float, float] | None = None
+        for a in range(b):
+            upper = clusters[a]
+            hole_drop = upper["bot"] - lower["top"]
+            if upper["top"] <= lower["top"] or hole_drop < -RUN_GAP_ELEV_OVERLAP_M:
+                continue  # side by side, not one after the other
+            hole = math.hypot(upper["botXZ"][0] - lower["topXZ"][0], upper["botXZ"][1] - lower["topXZ"][1])
+            if hole > max(RUN_GAP_ALWAYS_BRIDGE_M, min(RUN_GAP_MAX_BRIDGE_M, upper["horiz"] + lower["horiz"])):
+                continue
+            steepest = max(upper["maxSlope"], lower["maxSlope"])
+            descent = max(0.0, hole_drop)
+            if math.degrees(math.atan2(descent, max(hole, 1.0))) > steepest + RUN_GAP_SLOPE_MARGIN_DEG:
+                continue
+            joined = math.atan2(upper["descent"] + lower["descent"] + descent, max(1.0, upper["horiz"] + lower["horiz"] + hole))
+            if math.degrees(joined) > steepest:
+                continue
+            if best is None or hole < best[1]:
+                best = (a, hole, hole_drop)
+        if best is not None:
+            bridged_from[b] = best
+
+    near: list[tuple[int, int]] = [(b, a) for b, (a, _, _) in bridged_from.items()]
+    for a in range(m):
+        for b in range(a + 1, m):
+            if min(dist[i, j] for i in clusters[a]["idx"] for j in clusters[b]["idx"]) <= RUN_SAME_AREA_M:
+                near.append((a, b))
+
+    children: dict[int, list[int]] = {}
+    for b, (a, _, _) in sorted(bridged_from.items()):
+        children.setdefault(a, []).append(b)
+
+    parts: list[dict[str, Any]] = []
+    for area in _connected_groups(m, near):
+        order: list[int] = []
+
+        def visit(c: int) -> None:
+            order.append(c)
+            for child in children.get(c, []):
+                visit(child)
+
+        for root in sorted((c for c in area if c not in bridged_from), key=lambda c: clusters[c]["top"], reverse=True):
+            visit(root)
+
+        part_items: list[dict[str, Any]] = []
+        gap_before: list[float] = []
+        holes: list[tuple[float, float]] = []
+        intervals = [(clusters[c]["bot"], clusters[c]["top"]) for c in order]
+        for c in order:
+            hole_3d = 0.0
+            if c in bridged_from:
+                a, hole, hole_drop = bridged_from[c]
+                hole_3d = math.hypot(hole, hole_drop)
+                holes.append((hole, hole_drop))
+                if hole_drop > 0:
+                    intervals.append((clusters[c]["top"], clusters[a]["bot"]))
+            for k, i in enumerate(clusters[c]["idx"]):
+                part_items.append(items[i])
+                gap_before.append(hole_3d if k == 0 else 0.0)
+
+        horiz = sum(clusters[c]["horiz"] for c in order) + sum(h for h, _ in holes)
+        descent = sum(clusters[c]["descent"] for c in order) + sum(max(0.0, d) for _, d in holes)
+        parts.append({
+            "items": part_items,
+            "gapBefore3dM": gap_before,
+            "length3dM": sum(clusters[c]["length3d"] for c in order) + sum(math.hypot(h, d) for h, d in holes),
+            "horizLengthM": horiz,
+            "verticalDropM": _union_length(intervals),
+            "maxElevM": max(clusters[c]["top"] for c in order),
+            "minElevM": min(clusters[c]["bot"] for c in order),
+            "avgGradient": descent / max(1.0, horiz),
+            "maxSlopeDeg": max(clusters[c]["maxSlope"] for c in order),
+        })
+    return parts
+
+
 def build_resort(slug: str, raw_bundle: dict[str, Any], *, out_dir: Path) -> dict[str, Any]:
     """Build one resort's generated files into out_dir (a staging directory) and return its
     manifest entry. Published files under OUT_ROOT are not touched here."""
@@ -1188,12 +1358,14 @@ def build_resort(slug: str, raw_bundle: dict[str, Any], *, out_dir: Path) -> dic
                 "seg": seg_data,
             })
 
+    run_parts: list[dict[str, Any]] = []
+    for group_items in grouped_runs.values():
+        run_parts.extend(split_run_group(group_items))
+
     runs_out: list[dict[str, Any]] = []
-    for r_idx, (_, items) in enumerate(
-        sorted(grouped_runs.items(), key=lambda kv: sum(x["seg"]["length3dM"] for x in kv[1]), reverse=True)
-    ):
-        # Order segments from highest elevation to lowest
-        items.sort(key=lambda x: x["seg"]["startElevM"], reverse=True)
+    for r_idx, part in enumerate(sorted(run_parts, key=lambda p: p["length3dM"], reverse=True)):
+        # Pieces ordered top to bottom along the run (see split_run_group)
+        items = part["items"]
         first = items[0]
         # Overall difficulty = hardest segment (safety-first ski convention)
         overall_diff = max((x["difficulty"] for x in items), key=lambda d: DIFF_RANK.get(d, 2))
@@ -1204,21 +1376,23 @@ def build_resort(slug: str, raw_bundle: dict[str, Any], *, out_dir: Path) -> dic
         is_park = any(x["isPark"] for x in items)
         is_connection = all(x["isConnection"] for x in items) and not is_park
 
-        total_3d = sum(x["seg"]["length3dM"] for x in items)
-        total_horiz = sum(x["seg"]["horizLengthM"] for x in items)
-        max_elev = max(x["seg"]["maxElevM"] for x in items)
-        min_elev = min(x["seg"]["minElevM"] for x in items)
-        vert_drop = max(0.0, max_elev - min_elev)
-        avg_slope_deg = math.degrees(math.atan2(vert_drop, max(1.0, total_horiz)))
-        avg_slope_pct = (vert_drop / max(1.0, total_horiz)) * 100.0
-        max_slope_deg = max(x["seg"]["maxSlopeDeg"] for x in items)
+        total_3d = part["length3dM"]
+        total_horiz = part["horizLengthM"]
+        max_elev = part["maxElevM"]
+        min_elev = part["minElevM"]
+        vert_drop = part["verticalDropM"]
+        avg_slope_deg = math.degrees(math.atan(part["avgGradient"]))
+        avg_slope_pct = part["avgGradient"] * 100.0
+        max_slope_deg = part["maxSlopeDeg"]
         max_slope_pct = math.tan(math.radians(min(max_slope_deg, 60.0))) * 100.0
 
-        # Build stitched profile across segments (ordered top -> bottom)
+        # Build stitched profile across segments (ordered top -> bottom). A bridged hole advances
+        # the distance by its straight-line length; unbridged neighbours restart at the same distance.
         profile: list[list[float]] = []
         dist_offset = 0.0
         segments_out: list[dict[str, Any]] = []
-        for s_item in items:
+        for s_item, gap_before_m in zip(items, part["gapBefore3dM"]):
+            dist_offset += gap_before_m
             pts = s_item["seg"]["points"]
             segments_out.append({
                 "difficulty": s_item["difficulty"],

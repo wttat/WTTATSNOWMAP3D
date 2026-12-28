@@ -47,8 +47,8 @@ it('opens run details with a separate collapse control targeting the profile and
 });
 
 it.each([
-  ['可可托海道', '地图分级：初级道', '7.59 km', '26.9°', '7.4°'],
-  ['山楂道', '专家道', '976 m', '31.5°', '16.8°'],
+  ['可可托海道', '地图分级：初级道', '10.37 km', '25.4°', '7°'],
+  ['山楂道', '专家道', '976 m', '30.9°', '18.2°'],
 ])('uses the mapped grade, length and both slopes in the compact preview of %s', (name, grade, length, max, avg) => {
   const { html } = renderRun(name);
   const preview = html.match(/<span class="sheet-preview"[^>]*hidden=""[^>]*>([\s\S]*?)<\/button>/)?.[1];
@@ -61,10 +61,10 @@ it.each([
 
 describe('published Jikepulin run specs', () => {
   it.each([
-    ['吉克普林道', 5328, 35, 1340, '5.32 km', '1326 m', '30.2°'],
-    ['可可托海道', 11176, 13, 1340, '7.59 km', '974 m', '26.9°'],
-    ['将军山道', 3936, 25, 1015, '3.47 km', '1005 m', '23.7°'],
-    ['野卡峡道', 4741, 28, 1045, '5.85 km', '1032 m', '28.5°'],
+    ['吉克普林道', 5328, 35, 1340, '5.32 km', '1323 m', '30°'],
+    ['可可托海道', 11176, 13, 1340, '10.37 km', '1254 m', '25.4°'],
+    ['将军山道', 3936, 25, 1015, '4.13 km', '1004 m', '24.4°'],
+    ['野卡峡道', 4741, 28, 1045, '5.85 km', '1031 m', '29°'],
   ])('shows separate official and map values for %s', (name, length, slope, drop, mapLength, mapDrop, mapSlope) => {
     const { html } = renderRun(name);
     const [official, estimate] = html.split('>3D 线路</h3>');
