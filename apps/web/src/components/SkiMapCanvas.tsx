@@ -2,8 +2,10 @@ import { useEffect, useRef } from 'react';
 import {
   createByteProgressTracker,
   fetchResortData,
-  getResortAssetUrls,
-  isResortCachedOffline,
+  loadManifest,
+  planResortLoad,
+  rememberLoadedBundle,
+  type ResortBundle,
 } from '../bridge/assetLoader';
 import { registerProfileFlythroughController } from '../engine/profileFlythroughBridge';
 import { SceneManager } from '../engine/SceneManager';
@@ -36,6 +38,7 @@ export function SkiMapCanvas() {
   const cameraPresetNonce = useSkiMapStore((s) => s.cameraPresetNonce);
   const gps = useSkiMapStore((s) => s.gps);
 
+  const setManifest = useSkiMapStore((s) => s.setManifest);
   const setLoadProgress = useSkiMapStore((s) => s.setLoadProgress);
   const setResortLoaded = useSkiMapStore((s) => s.setResortLoaded);
   const setResortError = useSkiMapStore((s) => s.setResortError);
@@ -80,60 +83,87 @@ export function SkiMapCanvas() {
     const mgr = managerRef.current;
     if (!mgr) return;
 
+    // Loads resort.json, terrain and textures from one file set so trails and lifts always match
+    // the terrain they were built against. Returns false when a newer load superseded this one.
+    const loadBundle = async (bundle: ResortBundle): Promise<boolean> => {
+      const files = bundle.files;
+      const expectedSizes: Record<string, number> = {
+        'resort.json': files?.['resort.json']?.bytes ?? 220_000,
+        'terrain.glb': files?.['terrain.glb']?.bytes ?? 2_150_000,
+        'albedo.webp': files?.['albedo.webp']?.bytes ?? 60_000,
+        'slope.webp': files?.['slope.webp']?.bytes ?? 230_000,
+      };
+
+      const tracker = createByteProgressTracker(expectedSizes, (percent, loadedBytes, totalBytes, stage) => {
+        if (!cancelled) {
+          setLoadProgress({ percent, loadedBytes, totalBytes, stage });
+        }
+      });
+
+      tracker.setStage('拉取雪道与缆车数据…');
+      const data = await fetchResortData(
+        bundle.urls.json,
+        expectedSizes['resort.json'],
+        (loaded, total) => tracker.update('resort.json', loaded, total)
+      );
+      if (cancelled) return false;
+      if (data.id !== currentResortId) {
+        throw new Error(`雪场数据不匹配 (${data.id})`);
+      }
+
+      tracker.setStage('加载 3D 山体网格与贴图…');
+      const latestState = useSkiMapStore.getState();
+      const applied = await mgr.loadResort(
+        data,
+        bundle.urls,
+        {
+          trailColorMode: latestState.trailColorMode,
+          terrainLayerMode: latestState.terrainLayerMode,
+          nightMode: latestState.nightMode,
+          animateLifts: latestState.animateLifts,
+        },
+        expectedSizes,
+        (fileKey, loaded, total) => tracker.update(fileKey, loaded, total),
+        (stage) => {
+          tracker.finishDownloads();
+          if (!cancelled) {
+            setLoadProgress({
+              percent: 97,
+              stage,
+              loadedBytes: Object.values(expectedSizes).reduce((a, b) => a + b, 0),
+              totalBytes: Object.values(expectedSizes).reduce((a, b) => a + b, 0),
+            });
+          }
+        }
+      );
+      if (cancelled || !applied) return false;
+      setResortLoaded(data);
+      return true;
+    };
+
     (async () => {
       try {
-        const state = useSkiMapStore.getState();
-        const mEntry = state.manifest?.resorts.find((r) => r.id === currentResortId);
-        const expectedSizes: Record<string, number> = {
-          'resort.json': mEntry?.files?.['resort.json']?.bytes ?? 220_000,
-          'terrain.glb': mEntry?.files?.['terrain.glb']?.bytes ?? 2_150_000,
-          'albedo.webp': mEntry?.files?.['albedo.webp']?.bytes ?? 60_000,
-          'slope.webp': mEntry?.files?.['slope.webp']?.bytes ?? 230_000,
-        };
-
-        const tracker = createByteProgressTracker(expectedSizes, (percent, loadedBytes, totalBytes, stage) => {
-          if (!cancelled) {
-            setLoadProgress({ percent, loadedBytes, totalBytes, stage });
-          }
-        });
-
-        tracker.setStage('拉取雪道与缆车数据…');
-        const data = await fetchResortData(
-          currentResortId,
-          expectedSizes['resort.json'],
-          (loaded, total) => tracker.update('resort.json', loaded, total)
-        );
+        const manifest = await loadManifest();
+        if (cancelled) return;
+        if (manifest && manifest !== useSkiMapStore.getState().manifest) setManifest(manifest);
+        const manifestFiles = manifest?.resorts.find((r) => r.id === currentResortId)?.files ?? null;
+        const plan = await planResortLoad(currentResortId, manifestFiles);
         if (cancelled) return;
 
-        tracker.setStage('加载 3D 山体网格与贴图…');
-        const urls = getResortAssetUrls(currentResortId);
-        const latestState = useSkiMapStore.getState();
-        const applied = await mgr.loadResort(
-          data,
-          urls,
-          {
-            trailColorMode: latestState.trailColorMode,
-            terrainLayerMode: latestState.terrainLayerMode,
-            nightMode: latestState.nightMode,
-            animateLifts: latestState.animateLifts,
-          },
-          expectedSizes,
-          (fileKey, loaded, total) => tracker.update(fileKey, loaded, total),
-          (stage) => {
-            tracker.finishDownloads();
-            if (!cancelled) {
-              setLoadProgress({
-                percent: 97,
-                stage,
-                loadedBytes: Object.values(expectedSizes).reduce((a, b) => a + b, 0),
-                totalBytes: Object.values(expectedSizes).reduce((a, b) => a + b, 0),
-              });
-            }
-          }
-        );
-        if (cancelled || !applied) return;
-        setResortLoaded(data);
-        const cached = await isResortCachedOffline(currentResortId);
+        let loaded = plan.primary;
+        try {
+          if (!(await loadBundle(plan.primary))) return;
+        } catch (err) {
+          // The current set could not be loaded (usually offline before it was downloaded):
+          // open the last complete set kept in the offline cache instead.
+          if (cancelled || !plan.fallback) throw err;
+          loaded = plan.fallback;
+          if (!(await loadBundle(plan.fallback))) return;
+        }
+
+        // Record the set as soon as it is on screen: a page closed right after loading should still
+        // find it as the offline fallback next time
+        const cached = await rememberLoadedBundle(currentResortId, loaded.files);
         if (!cancelled) markResortCached(currentResortId, cached);
       } catch (err) {
         if (!cancelled) {
@@ -145,7 +175,7 @@ export function SkiMapCanvas() {
     return () => {
       cancelled = true;
     };
-  }, [currentResortId, reloadNonce, setLoadProgress, setResortLoaded, setResortError, markResortCached]);
+  }, [currentResortId, reloadNonce, setManifest, setLoadProgress, setResortLoaded, setResortError, markResortCached]);
 
   // Sync render options without rebuilding scene
   useEffect(() => {
