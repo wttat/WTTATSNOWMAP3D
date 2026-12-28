@@ -2492,6 +2492,11 @@ body,
   color: #b45309;
 }
 
+.sun-exp-badge.is-glancing {
+  background: rgba(254, 249, 195, 0.92);
+  color: #a16207;
+}
+
 .sun-exp-badge.is-partial {
   background: rgba(224, 242, 254, 0.9);
   color: #0369a1;

@@ -1,9 +1,17 @@
 import { useId, useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, Flame, Moon, Mountain, Ruler, Shield, Sun, TrendingDown, Users, X } from 'lucide-react';
 import { getRunDisplayNames } from '../displayNames';
-import { sampleActiveTerrainHeight } from '../engine/activeTerrainSampler';
+import { getActiveTerrainGrid } from '../engine/activeTerrainSampler';
 import { DIFFICULTY_META, getLiftMeta, getSlopeAccentColor, slopeDegToHex } from '../engine/colors';
-import { computeRunSunExposure, computeSolarPosition, formatHourHHMM } from '../engine/solar';
+import { trueNorthGridBearingDeg } from '../engine/projection';
+import {
+  computeDaySunSchedule,
+  computeRunSunExposure,
+  computeSolarPosition,
+  createSunTerrain,
+  formatHourHHMM,
+  formatRunSunExposure,
+} from '../engine/solar';
 import { getResortLocalTime } from '../resortTime';
 import { useSkiMapStore } from '../store/useSkiMapStore';
 import { LiftTypeIcon } from './LiftTypeIcon';
@@ -55,29 +63,21 @@ function SelectedDetailSheet({ selectedRunId }: { selectedRunId: string | null }
     let effectiveHour = sunMode ? sunHour : now.hour;
     let prefix = sunMode ? formatHourHHMM(effectiveHour) : '当前';
 
-    let solar = computeSolarPosition(
-      resortData.projection.centerLat,
-      resortData.projection.centerLng,
-      dateIso,
-      effectiveHour,
-      resortData.timeZone
-    );
+    const grid = getActiveTerrainGrid();
+    if (!grid) return null;
+    const { centerLat, centerLng, utmZone, verticalExaggeration } = resortData.projection;
+    let solar = computeSolarPosition(centerLat, centerLng, dateIso, effectiveHour, resortData.timeZone);
 
-    // If checking at night while sun simulator is off, show midday reference so skiers can plan runs
+    // At night with the simulator off, show the resort's own solar noon so skiers can plan runs.
     if (!sunMode && !solar.isDaylight) {
-      effectiveHour = 12.5;
+      effectiveHour = computeDaySunSchedule(centerLat, centerLng, dateIso, resortData.timeZone).solarNoonHour;
       prefix = '正午参考';
-      solar = computeSolarPosition(
-        resortData.projection.centerLat,
-        resortData.projection.centerLng,
-        dateIso,
-        effectiveHour,
-        resortData.timeZone
-      );
+      solar = computeSolarPosition(centerLat, centerLng, dateIso, effectiveHour, resortData.timeZone);
     }
 
-    const res = computeRunSunExposure(selectedRun, solar, sampleActiveTerrainHeight);
-    return { ...res, prefix, targetHour: effectiveHour };
+    const terrain = createSunTerrain(grid, verticalExaggeration, trueNorthGridBearingDeg(centerLat, centerLng, utmZone));
+    const res = computeRunSunExposure(selectedRun, solar, terrain);
+    return { ...res, text: formatRunSunExposure(res), prefix, targetHour: effectiveHour };
   }, [resortData, selectedRun, sunMode, sunDateIso, sunHour]);
 
   if (!resortData || (!selectedRun && !selectedLift && !selectedGlade)) return null;
@@ -181,7 +181,7 @@ function SelectedDetailSheet({ selectedRunId }: { selectedRunId: string | null }
                 }}
                 title="点击进入 3D 太阳光影模拟"
               >
-                <Sun size={11} /> {sunExposure.prefix} {sunExposure.label}
+                <Sun size={11} /> {sunExposure.prefix} {sunExposure.text}
               </button>
             )}
             {selectedRun.segments.length > 1 && (

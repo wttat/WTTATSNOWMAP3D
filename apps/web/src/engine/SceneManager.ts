@@ -15,9 +15,12 @@ import { GladeLayer } from './GladeLayer';
 import { LabelOverlayManager } from './LabelOverlayManager';
 import { LiftLayer } from './LiftLayer';
 import { pickFeatureAtScreenPoint } from './PickingService';
+import { trueNorthGridBearingDeg } from './projection';
 import {
   computeDaySunSchedule,
   computeSolarPosition,
+  rotateToGridNorth,
+  sceneSunLightDir,
   type DaySunSchedule,
 } from './solar';
 import { SpotLayer } from './SpotLayer';
@@ -132,6 +135,8 @@ export class SceneManager {
   private nightMode = false;
   private sunSchedule: DaySunSchedule | null = null;
   private sunScheduleDate = '';
+  /** trueNorthGridBearingDeg at the loaded resort's centre: turns true-north sun azimuths into scene ones. */
+  private sunGridBearingDeg = 0;
   private sunSimState: {
     enabled: boolean;
     showArc: boolean;
@@ -344,6 +349,11 @@ export class SceneManager {
     onBuildStage?.('构建 3D 雪道与缆车模型…');
 
     this.resort = resort;
+    this.sunGridBearingDeg = trueNorthGridBearingDeg(
+      resort.projection.centerLat,
+      resort.projection.centerLng,
+      resort.projection.utmZone
+    );
     const sightTerrain = new TerrainDrape(trailHeightGrid);
     this.sightBlocker = (eye, point) => sightTerrain.hidesPoint(eye, point);
     this.stopRunFlythrough();
@@ -359,7 +369,7 @@ export class SceneManager {
 
     const sampler = (x: number, z: number, fallbackY: number) =>
       this.terrainLayer.sampleHeightAt(x, z, fallbackY);
-    setActiveTerrainSampler(sampler);
+    setActiveTerrainSampler(sampler, trailHeightGrid);
 
     this.gladeLayer.setGlades(resort.gladeZones, sampler);
     this.trailLayer.setRuns(resort.runs, options.trailColorMode, trailHeightGrid);
@@ -505,7 +515,11 @@ export class SceneManager {
       const { centerLat, centerLng } = resort.projection;
       this.sunSchedule = computeDaySunSchedule(centerLat, centerLng, dateIso, resort.timeZone);
       this.sunScheduleDate = dateIso;
-      this.sunLayer.setSchedule(this.sunSchedule, resort.bounds.radiusM);
+      const bearing = this.sunGridBearingDeg;
+      this.sunLayer.setSchedule(
+        { ...this.sunSchedule, arcDirs: this.sunSchedule.arcDirs.map((dir) => rotateToGridNorth(dir, bearing)) },
+        resort.bounds.radiusM
+      );
     }
     return this.sunSchedule;
   }
@@ -535,7 +549,7 @@ export class SceneManager {
     this.sunLayer.update({
       visible: true,
       showArc,
-      solar,
+      solar: { ...solar, sunDir: rotateToGridNorth(solar.sunDir, this.sunGridBearingDeg) },
       cloudCoverPct,
     });
 
@@ -546,9 +560,14 @@ export class SceneManager {
       this.syncVisualState();
     }
 
-    // Position directional sunlight along exact astronomical vector
+    // Sunlight along the real sun direction, steepened by the vertical exaggeration so that the drawn
+    // (exaggerated) terrain is lit and shadowed where the real terrain is.
     const dist = Math.max(4200, this.resort.bounds.radiusM * 2.4);
-    const [sx, sy, sz] = solar.sunDir;
+    const [sx, sy, sz] = sceneSunLightDir(
+      solar.sunDir,
+      this.sunGridBearingDeg,
+      this.resort.projection.verticalExaggeration
+    );
     this.sunLight.position.set(sx * dist, Math.max(sy * dist, 160), sz * dist);
     this.sunLight.target.position.set(0, 0, 0);
     this.sunLight.target.updateMatrixWorld();

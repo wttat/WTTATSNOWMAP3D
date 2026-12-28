@@ -1,8 +1,9 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import publishedFulong from '../../public/resorts/fulong/resort.json?raw';
 import publishedResort from '../../public/resorts/jikepulin/resort.json?raw';
 import publishedWanlong from '../../public/resorts/wanlong/resort.json?raw';
+import { setActiveTerrainSampler } from '../engine/activeTerrainSampler';
 import { matchesDifficultyFilter } from '../engine/colors';
 import { useSkiMapStore } from '../store/useSkiMapStore';
 import type { ResortData } from '../types/resort';
@@ -129,4 +130,34 @@ it('shows run width without extra source labels and keeps license credits', () =
   expect(info).not.toContain('道宽来源');
   expect(info).toContain('© OpenStreetMap contributors (ODbL)');
   expect(info).toContain('© Esri World Imagery');
+});
+
+describe('run sun badge', () => {
+  const flatGrid = { size: 9, minX: -8000, maxX: 8000, minZ: -8000, maxZ: 8000, ys: new Float32Array(81) };
+
+  afterEach(() => {
+    vi.useRealTimers();
+    setActiveTerrainSampler((_x, _z, y) => y, null);
+    useSkiMapStore.setState({ sunMode: false });
+  });
+
+  it('shows how much of the run the sun reaches at the simulated hour', () => {
+    setActiveTerrainSampler((_x, _z, y) => y, flatGrid);
+    useSkiMapStore.setState({ sunMode: true, sunDateIso: '2026-12-28', sunHour: 14 });
+    const { html } = renderRun('将军山道');
+    expect(html).toContain('14:00 向阳直晒 · 100% 路段晒到');
+  });
+
+  it("uses the resort's own solar noon as the night-time reference", () => {
+    setActiveTerrainSampler((_x, _z, y) => y, flatGrid);
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-28T16:00:00Z')); // midnight, Beijing time
+    const { html } = renderRun('将军山道');
+    expect(html).toContain('正午参考 向阳直晒 · 100% 路段晒到');
+  });
+
+  it('hides the badge until the terrain has loaded', () => {
+    const { html } = renderRun('将军山道');
+    expect(html).not.toContain('sun-exp-badge');
+  });
 });
