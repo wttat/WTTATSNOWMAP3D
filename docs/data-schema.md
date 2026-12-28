@@ -58,6 +58,12 @@ public/resorts/
 
 雪场覆盖配置中的 `officialRunSpecsByName` 必须精确匹配唯一一条聚合后的 `runs[].nameZh`，不匹配原始共享分段。仅当确认地图线路对应雪场全线时，才可显式设置 `applyDifficultyToMap: true`，同步校准该雪道及其分段的地图难度；不会改变几何。可用 `python packages/data-pipeline/scripts/build_resorts.py --official-run-specs-only jikepulin` 从配置更新已有的数据包及清单，无需 OpenSkiData 或 DEM 缓存。若要恢复此前被覆盖的原始地图分级，需完整重建。
 
+## 3.1 `manifest.json` 中的雪场轮廓
+
+- 每个雪场条目带 `footprint`：雪道点和缆车索道点（`cableUp`）的凸包，按 `[lat, lng]`（WGS-84，保留 5 位小数，约 1 m）列出顶点。点先按场景坐标吸附到 10 m 网格再求凸包。
+- 前端点「定位」时用它判断人在哪个雪场：离哪个雪场的轮廓最近、且不超过 2 km，就切到那个雪场；两个轮廓重叠时保留当前雪场。
+- 由 `packages/data-pipeline/scripts/resort_footprint.py` 生成（只用标准库）。`validate_bundle.py` 会按 `resort.json` 重新计算并核对，所以重编雪场后无需手动维护。
+
 ## 4. 数据来源与 ODbL 署名规范
 
 雪道与缆车基础矢量来自 OpenSkiData / OpenSkiMap。华盛顿州只纳入已关联至目标雪场的雪道和升降设施；重叠关联（例如 Summit West 同时属于 Three Summits）只计一次，未关联的邻近野外雪道不算雪场雪道。`freeride`、`extreme` 映射至现有最高难度 `expert`，不降为中级道。

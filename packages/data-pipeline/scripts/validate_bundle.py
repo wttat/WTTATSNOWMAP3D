@@ -3,7 +3,8 @@ numeric sanity, non-clipping lifts, and mobile bundle size budgets.
 
 Integrity means manifest.json, each resort's files and resort.json describe the same build:
 recorded sizes and sha256 prefixes match the files, terrain.glb has the footprint stated in
-resort.json, and no stray files or unlisted resort directories would be published."""
+resort.json, the manifest footprint matches the runs and lifts, and no stray files or unlisted
+resort directories would be published."""
 
 from __future__ import annotations
 
@@ -15,6 +16,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from resort_footprint import resort_footprint
 from resort_schema import SURFACE_LIFT_TYPES
 
 OUT_ROOT = Path(__file__).resolve().parent.parent.parent.parent / "apps" / "web" / "public" / "resorts"
@@ -95,6 +97,22 @@ def check_manifest_files(slug: str, entry: dict[str, Any], r_dir: Path, errors: 
         errors.append(f"{slug}: manifest.json bundleBytes={entry.get('bundleBytes')}, but its files add up to {total}")
 
 
+def check_footprint(slug: str, entry: dict[str, Any], data: dict[str, Any], errors: list[str]) -> None:
+    """manifest.json footprint must be the hull of the runs and lifts in resort.json. The web app
+    uses it to pick the resort for a GPS position. A 2e-5 degree tolerance absorbs libm differences."""
+    expected = resort_footprint(data)
+    recorded = entry.get("footprint")
+    if (
+        not isinstance(recorded, list)
+        or len(recorded) != len(expected)
+        or any(
+            not isinstance(p, list) or len(p) != 2 or abs(p[0] - e[0]) > 2e-5 or abs(p[1] - e[1]) > 2e-5
+            for p, e in zip(recorded, expected)
+        )
+    ):
+        errors.append(f"{slug}: manifest.json footprint does not match the runs and lifts in resort.json")
+
+
 def main() -> None:
     errors: list[str] = []
     manifest_path = OUT_ROOT / "manifest.json"
@@ -148,6 +166,7 @@ def main() -> None:
             errors.append(f"{slug}: resort.json id is {data.get('id')!r}")
         if gltf is not None:
             check_terrain_extent(slug, gltf, data["bounds"], errors)
+        check_footprint(slug, entry, data, errors)
 
         runs = data.get("runs", [])
         lifts = data.get("lifts", [])
