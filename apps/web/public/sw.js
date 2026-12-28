@@ -1,23 +1,62 @@
-const CACHE_NAME = 'wttatsnowmap3d-v2';
+// Every file the app needs to start (index.html, the hashed JS/CSS bundles, manifest.webmanifest)
+// with the first 16 hex characters of its sha256. The build writes the list here (see
+// scripts/precacheAppShell.ts), so every deploy changes this file and browsers install the new
+// worker. The unbuilt copy that the tests load precaches nothing.
+const APP_SHELL = self.__APP_SHELL_MANIFEST || { version: 'dev', files: [] };
+// Other apps served from the same github.io origin share Cache Storage; only these names are ours.
+const CACHE_PREFIX = 'wttatsnowmap3d-';
+const SHELL_CACHE = `${CACHE_PREFIX}shell-${APP_SHELL.version}`;
 const RESORT_CACHE = 'wttatsnowmap3d-resorts-v2';
 const RESORT_FILE_PATH = /\/resorts\/([^/]+)\/([^/]+)$/;
 const MATCH = { ignoreVary: true };
 // ?v= is the first 16 hex characters of the file's sha256, taken from resorts/manifest.json.
 const VERSION_PATTERN = /^[0-9a-f]{8,64}$/;
 
+const SHELL_URLS = new Set(APP_SHELL.files.map(({ url }) => scopedUrl(url)));
+
 self.addEventListener('install', (event) => {
   self.skipWaiting();
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(['./', './manifest.webmanifest']).catch(() => {}))
-  );
+  event.waitUntil(precacheAppShell());
 });
+
+// The page that registers this worker loaded its bundles before the worker existed, so they never
+// passed through the fetch handler. Caching the whole shell at install lets the app start offline
+// after a single visit, such as the first launch from the home screen. A file that cannot be
+// fetched or does not match its sha256 fails the install: the previous worker keeps serving its own
+// complete shell, and the browser tries again on a later visit.
+async function precacheAppShell() {
+  const cache = await caches.open(SHELL_CACHE);
+  await Promise.all(
+    APP_SHELL.files.map(async ({ url, sha256 }) => {
+      const key = scopedUrl(url);
+      // Left by an earlier attempt to install this same build; only verified copies are stored
+      if (await cache.match(key, MATCH)) return;
+      const { body, headers } = await fetchShellFile(key, sha256);
+      await cache.put(key, new Response(body, { status: 200, headers: decodedHeaders(headers, body.byteLength) }));
+    })
+  );
+}
+
+// The first request may be answered by the HTTP cache, which usually still holds what the page just
+// loaded, so installing costs no extra download. A CDN edge can keep serving the previous
+// index.html for a few minutes after a deploy; a copy that does not match is requested again under
+// a query string the CDN has not cached.
+async function fetchShellFile(url, version) {
+  for (const request of [new Request(url), new Request(`${url}?v=${version}`, { cache: 'reload' })]) {
+    const response = await fetch(request).catch(() => null);
+    if (!response || !response.ok) continue;
+    const body = await response.arrayBuffer();
+    if ((await sha256Hex(body)).startsWith(version)) return { body, headers: response.headers };
+  }
+  throw new Error(`App shell file ${url} does not match version ${version}`);
+}
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
       Promise.all(
         keys
-          .filter((k) => k !== CACHE_NAME && k !== RESORT_CACHE)
+          .filter((k) => k.startsWith(CACHE_PREFIX) && k !== SHELL_CACHE && k !== RESORT_CACHE)
           .map((k) => caches.delete(k))
       )
     )
@@ -81,6 +120,16 @@ function scopedUrl(path) {
   return new URL(path, self.registration.scope).href;
 }
 
+function isStartPage(url) {
+  const scopePath = new URL(self.registration.scope).pathname;
+  return url.pathname === scopePath || url.pathname === `${scopePath}index.html`;
+}
+
+async function matchShellFile(key) {
+  const cache = await caches.open(SHELL_CACHE);
+  return cache.match(key, MATCH);
+}
+
 function decodedHeaders(source, byteLength) {
   const headers = new Headers(source);
   headers.delete('content-encoding');
@@ -122,18 +171,26 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first with cache fallback for app shell
-  event.respondWith(
-    fetch(req)
-      .then((res) => {
-        if (res.ok && (req.destination === 'document' || req.destination === 'script' || req.destination === 'style')) {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then((c) => c.put(req, clone));
-        }
-        return res;
+  // App shell. Opening the app asks the network first so a deploy shows up right away; offline, the
+  // start page falls back to the precached index.html. Precached files belong to the same build as
+  // this worker and hashed bundles never change, so their cached copy is served first. Nothing is
+  // cached here: only a complete install writes the shell cache, so it never mixes two builds.
+  if (req.mode === 'navigate') {
+    if (!isStartPage(url)) return;
+    event.respondWith(
+      fetch(req).catch(async (err) => {
+        const cached = await matchShellFile(scopedUrl('index.html'));
+        if (cached) return cached;
+        throw err;
       })
-      .catch(() => caches.match(req))
-  );
+    );
+    return;
+  }
+  const shellKey = `${url.origin}${url.pathname}`;
+  if (!url.search && SHELL_URLS.has(shellKey)) {
+    event.respondWith(matchShellFile(shellKey).then((cached) => cached || fetch(req)));
+  }
+  // Anything else goes to the network as if there were no service worker
 });
 
 // A versioned URL always names the same bytes, so a cached copy is served without revalidation.

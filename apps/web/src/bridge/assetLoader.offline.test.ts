@@ -265,3 +265,18 @@ describe('downloaded file verification', () => {
     expect(await cache.match(url)).toBeUndefined();
   });
 });
+
+describe('manifest cached from the page', () => {
+  it('keeps a copy of the fetched manifest, so an app opened offline after one visit finds it', async () => {
+    const manifest = { schemaVersion: '1', builtAt: 'x', attribution: 'a', resorts: [] };
+    server.set('/app/resorts/manifest.json', bytesOf(JSON.stringify(manifest)));
+    const firstVisit = await loader();
+    await expect(firstVisit.fetchManifest()).resolves.toEqual(manifest);
+    expect(await (await cache.match('./resorts/manifest.json'))?.json()).toEqual(manifest);
+
+    vi.resetModules();
+    online = false;
+    const offlineStart = await loader();
+    await expect(offlineStart.fetchManifest()).resolves.toEqual(manifest);
+  });
+});

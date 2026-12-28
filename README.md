@@ -87,6 +87,8 @@ OpenSkiData 每日更新，同一天反复构建请复用现有缓存，不重�
 
 前端按 `manifest.json` 里的 sha256 给雪场文件加 `?v=` 版本号：重编后的文件会重新下载，离线时也只用同一次构建的整套文件，雪道和缆车不会对不上地形。文件内容与版本号不符时不会写入缓存。无需手动修改 `sw.js` 的缓存名。
 
+构建时会把 `index.html`、JS/CSS 等启动所需文件及其 sha256 写进 `dist/sw.js`。Service Worker 安装时一次缓存整套文件，全部校验通过才启用，所以打开过一次（包括从主屏幕第一次启动）之后断网也能打开；打开过的雪场和雪场清单会同时缓存。每次部署都会生成新的 `sw.js`，浏览器会自动更新这套文件。
+
 ## 数据署名与许可
 
 - 雪道、缆车与特色点位矢量：Data from OpenSkiData / OpenSkiMap.org, © OpenStreetMap contributors (ODbL), Skimap.org, Who's On First

@@ -104,8 +104,10 @@ async function requestManifest(): Promise<ManifestData> {
       signal: controller?.signal,
     });
     if (fresh.ok) {
-      const data = (await fresh.json()) as ManifestData;
+      const body = await fresh.text();
+      const data = JSON.parse(body) as ManifestData;
       networkManifest = { data, fetchedAt: Date.now() };
+      await keepManifestCopy(body);
       return data;
     }
   } catch {
@@ -120,6 +122,22 @@ async function requestManifest(): Promise<ManifestData> {
     throw new Error(`无法加载雪场清单 (${res.status})`);
   }
   return (await res.json()) as ManifestData;
+}
+
+/**
+ * The service worker stores the manifest when the request passes through it, but on the first visit
+ * the request usually starts before the worker takes over the page. Without this copy, an app opened
+ * offline after a single visit would not know the other resorts or their current files.
+ */
+async function keepManifestCopy(body: string): Promise<void> {
+  const cache = await openResortCache();
+  if (!cache || typeof location === 'undefined') return;
+  try {
+    const key = new URL(`${RESORT_BASE}/manifest.json`, location.href).href;
+    await cache.put(key, new Response(body, { headers: { 'content-type': 'application/json' } }));
+  } catch {
+    // Storage full or unavailable: nothing else depends on this copy
+  }
 }
 
 async function readCachedManifest(): Promise<ManifestData | null> {
