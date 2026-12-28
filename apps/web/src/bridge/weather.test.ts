@@ -3,6 +3,7 @@ import type { ResortData } from '../types/resort';
 import {
   fetchResortWeather,
   formatDayLabel,
+  getWeatherBaseElevM,
   formatUvMeta,
   kmhToBeaufort,
   parseElevationSnapshot,
@@ -118,6 +119,53 @@ describe('Open-Meteo weather helpers', () => {
         ['America/Los_Angeles', '1600'], ['America/Los_Angeles', '800'],
         ['Asia/Shanghai', '1600'], ['Asia/Shanghai', '800'],
       ]);
+    } finally {
+      fetchMock.mockRestore();
+    }
+  });
+
+  it("uses the resort's own base elevation and refetches forecasts made for another one", async () => {
+    const camera = { position: [1, 1, 1], target: [0, 0, 0] } satisfies ResortData['cameras']['overview'];
+    const resort: ResortData = {
+      id: 'jikepulin',
+      nameZh: '吉克普林',
+      nameEn: 'Jikepulin',
+      tagline: '',
+      region: '新疆',
+      version: 'test',
+      timeZone: 'Asia/Shanghai',
+      projection: { centerLat: 48.6, centerLng: 87.52, utmZone: 45, originE: 0, originN: 0, baseElevM: 0, verticalExaggeration: 1 },
+      bounds: { minElevM: 1182, maxElevM: 2763, verticalDropM: 1581, widthM: 1000, depthM: 1000, radiusM: 710 },
+      cameras: { overview: camera, summit: camera, topDown: camera },
+      summary: { runCount: 0, totalRunLengthKm: 0, liftCount: 0, aerialLiftCount: 0, nightSkiing: false, litRunCount: 0 },
+      runs: [],
+      lifts: [],
+    };
+    expect(getWeatherBaseElevM(resort)).toBe(1182);
+    expect(getWeatherBaseElevM({ ...resort, weatherBaseElevM: 1385 })).toBe(1385);
+
+    const forecast = (elevation: number) => ({
+      elevation,
+      current: { temperature_2m: -14, weather_code: 0 },
+      daily: { time: ['2026-12-28'] },
+      hourly: { time: ['2026-12-28T10:00'], temperature_2m: [-14] },
+    });
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) =>
+      Response.json(forecast(Number(new URL(String(url)).searchParams.get('elevation'))))
+    );
+    try {
+      const before = await fetchResortWeather(resort, true);
+      expect(before.base.elevationM).toBe(1182);
+      // The saved forecast is fresh, but it was made for the old base elevation: fetch again.
+      const after = await fetchResortWeather({ ...resort, weatherBaseElevM: 1385 });
+      expect(after.base.elevationM).toBe(1385);
+      expect(after.summit.elevationM).toBe(2763);
+      expect(fetchMock.mock.calls.map(([url]) => new URL(String(url)).searchParams.get('elevation'))).toEqual([
+        '2763', '1182', '2763', '1385',
+      ]);
+      // Same elevations again: served from the cache.
+      await fetchResortWeather({ ...resort, weatherBaseElevM: 1385 });
+      expect(fetchMock).toHaveBeenCalledTimes(4);
     } finally {
       fetchMock.mockRestore();
     }

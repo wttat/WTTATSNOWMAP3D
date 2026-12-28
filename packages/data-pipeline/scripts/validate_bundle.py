@@ -168,6 +168,12 @@ def main() -> None:
             check_terrain_extent(slug, gltf, data["bounds"], errors)
         check_footprint(slug, entry, data, errors)
 
+        base = data.get("weatherBaseElevM")
+        if base is not None and not (
+            isinstance(base, (int, float)) and data["bounds"]["minElevM"] <= base < data["bounds"]["maxElevM"]
+        ):
+            errors.append(f"{slug}: weatherBaseElevM={base!r} must lie between the lowest and highest run point")
+
         runs = data.get("runs", [])
         lifts = data.get("lifts", [])
         if len(runs) < 5:

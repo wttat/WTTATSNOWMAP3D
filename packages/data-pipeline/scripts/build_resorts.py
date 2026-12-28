@@ -1623,7 +1623,8 @@ def build_resort(slug: str, raw_bundle: dict[str, Any], *, out_dir: Path) -> dic
         "runs": runs_out,
         "lifts": lifts_out,
     }
-    for key in ("timeZone", "satelliteSource", "satelliteScenes"):
+    # weatherBaseElevM: elevation of the "山脚" forecast when the lowest run point is not a sensible base.
+    for key in ("timeZone", "satelliteSource", "satelliteScenes", "weatherBaseElevM"):
         if key in overrides:
             resort_json[key] = overrides[key]
     if spots_out:
