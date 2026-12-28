@@ -57,6 +57,8 @@ export interface ManifestResortEntry {
   liftCount: number;
   aerialLiftCount: number;
   nightSkiing: boolean;
+  /** Convex hull of the runs and lifts as [lat, lng] pairs; missing in manifests built before it existed */
+  footprint?: [number, number][];
   bundleBytes: number;
   files: Record<string, { bytes: number; sha256: string }>;
 }
@@ -259,12 +261,12 @@ export interface ResortData {
 }
 
 export interface GpsPositionState {
-  status: 'idle' | 'locating' | 'active' | 'out_of_bounds' | 'error';
+  /** stale: the signal was lost; the last position stays on the map until a new fix arrives */
+  status: 'idle' | 'locating' | 'active' | 'stale' | 'out_of_bounds' | 'error';
   lat?: number;
   lng?: number;
   altitude?: number | null;
   accuracy?: number;
-  headingDeg?: number | null;
   localPos?: [number, number, number];
   matchedKind?: 'run' | 'lift' | 'nearby' | 'off_piste';
   matchedId?: string;

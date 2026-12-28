@@ -810,6 +810,11 @@ body,
   border-color: rgba(252, 165, 165, 0.45);
 }
 
+.gps-toast.is-stale {
+  background: rgba(146, 64, 14, 0.88);
+  border-color: rgba(253, 230, 138, 0.45);
+}
+
 /* Inset Liquid Glass docks */
 .bottom-sheet,
 .wx-dock,

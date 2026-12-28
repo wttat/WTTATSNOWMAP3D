@@ -1,6 +1,8 @@
 import { getResortDisplayName, getRunDisplayNames } from '../displayNames';
-import { latLonToLocalScene } from '../engine/projection';
-import type { GpsPositionState, ResortData, SkiRun } from '../types/resort';
+import { decimalYear, magneticDeclinationDeg } from '../engine/magneticDeclination';
+import { latLonToLocalScene, trueNorthGridBearingDeg } from '../engine/projection';
+import type { GpsPositionState, ManifestResortEntry, ResortData, ResortId, SkiRun } from '../types/resort';
+import { findResortForPosition, MAX_RESORT_PICK_ACCURACY_M } from './nearbyResort';
 
 export interface SpatialMatch {
   kind: 'run' | 'lift' | 'nearby' | 'off_piste';
@@ -114,7 +116,10 @@ export function matchTrailOrLift(
 }
 
 interface DeviceOrientationEventiOS extends DeviceOrientationEvent {
+  /** Degrees clockwise from magnetic north (WebKit passes CLHeading.magneticHeading) */
   webkitCompassHeading?: number;
+  /** Degrees; -1 while the compass has no reading, when the heading is reported as 0 */
+  webkitCompassAccuracy?: number;
 }
 
 /**
@@ -136,9 +141,58 @@ export async function requestCompassPermissionIfSupported(): Promise<boolean> {
   return true;
 }
 
+type HeadingListener = (sceneHeadingDeg: number | null) => void;
+const headingListeners = new Set<HeadingListener>();
+
+/**
+ * Heading of the GPS beacon in scene degrees (clockwise from the scene's -Z axis, which is UTM grid
+ * north), or null to hide it. iOS sends compass events 60 times a second, so headings bypass React
+ * state and go straight to the 3D scene; only position fixes update the store.
+ */
+export function subscribeGpsHeading(listener: HeadingListener): () => void {
+  headingListeners.add(listener);
+  return () => {
+    headingListeners.delete(listener);
+  };
+}
+
+function publishGpsHeading(sceneHeadingDeg: number | null): void {
+  for (const listener of headingListeners) listener(sceneHeadingDeg);
+}
+
+/** Compasses jitter by about a degree; smaller changes are not passed on. */
+const HEADING_STEP_DEG = 1;
+/** While the signal is lost, the age shown with the last position is refreshed this often. */
+const STALE_REFRESH_MS = 5000;
+
+export interface GeolocationOptions {
+  /** Resorts from manifest.json, to find the resort the user is at. */
+  resorts?: readonly ManifestResortEntry[] | null;
+  /**
+   * Called on the first fix accurate enough to tell, if the user is at another resort. The session
+   * stops before calling it; the caller opens that resort and starts a new session there.
+   */
+  onNearbyResort?: (resortId: ResortId) => void;
+}
+
+function normalizeDeg(deg: number): number {
+  return ((deg % 360) + 360) % 360;
+}
+
+function angleBetweenDeg(a: number, b: number): number {
+  const d = Math.abs(normalizeDeg(a) - normalizeDeg(b));
+  return Math.min(d, 360 - d);
+}
+
+function formatAge(ms: number): string {
+  const seconds = Math.max(1, Math.round(ms / 1000));
+  return seconds < 60 ? `${seconds} 秒前` : `${Math.round(seconds / 60)} 分钟前`;
+}
+
 export function startBrowserGeolocation(
   resort: ResortData,
-  onUpdate: (state: GpsPositionState) => void
+  onUpdate: (state: GpsPositionState) => void,
+  options: GeolocationOptions = {}
 ): () => void {
   if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
     onUpdate({ status: 'error', message: '当前浏览器不支持定位服务' });
@@ -148,33 +202,79 @@ export function startBrowserGeolocation(
   onUpdate({ status: 'locating', message: '正在获取雪道级高精度 GPS…' });
 
   const resortName = getResortDisplayName(resort);
-  let latestHeadingDeg: number | null = null;
+  const { centerLat, centerLng, utmZone } = resort.projection;
+  // Scene heading = true heading + trueToScene = magnetic heading + magneticToScene
+  const trueToScene = trueNorthGridBearingDeg(centerLat, centerLng, utmZone);
+  const meanElevKm = (resort.bounds.minElevM + resort.bounds.maxElevM) / 2000;
+  const magneticToScene =
+    magneticDeclinationDeg(centerLat, centerLng, meanElevKm, decimalYear(new Date())) + trueToScene;
+
+  let stopped = false;
+  let compassSeen = false;
+  let publishedHeading: number | null = null;
   let lastElevM: number | null = null;
   let hasCentered = false;
-  let latestState: GpsPositionState | null = null;
+  let lastFix: { state: GpsPositionState; at: number } | null = null;
+  let staleTimer: ReturnType<typeof setInterval> | null = null;
+  let resortChecked = !options.onNearbyResort;
+
+  const publishHeading = (deg: number | null) => {
+    if (deg === null) {
+      if (publishedHeading !== null) publishGpsHeading(null);
+      publishedHeading = null;
+      return;
+    }
+    if (publishedHeading !== null && angleBetweenDeg(deg, publishedHeading) < HEADING_STEP_DEG) return;
+    publishedHeading = deg;
+    publishGpsHeading(deg);
+  };
 
   const handleOrientation = (ev: DeviceOrientationEvent) => {
     const iosEv = ev as DeviceOrientationEventiOS;
-    let deg: number | null = null;
     if (typeof iosEv.webkitCompassHeading === 'number' && Number.isFinite(iosEv.webkitCompassHeading)) {
-      deg = iosEv.webkitCompassHeading;
+      if (typeof iosEv.webkitCompassAccuracy === 'number' && iosEv.webkitCompassAccuracy < 0) return;
+      compassSeen = true;
+      publishHeading(normalizeDeg(iosEv.webkitCompassHeading + magneticToScene));
     } else if (typeof ev.alpha === 'number' && Number.isFinite(ev.alpha)) {
-      deg = (360 - ev.alpha) % 360;
+      compassSeen = true;
+      publishHeading(normalizeDeg(360 - ev.alpha));
     }
-    if (deg !== null) {
-      latestHeadingDeg = Math.round(deg);
-      if (latestState && latestState.status === 'active') {
-        latestState = { ...latestState, headingDeg: latestHeadingDeg };
-        onUpdate(latestState);
-      }
-    }
+  };
+
+  const stopStaleTimer = () => {
+    if (staleTimer !== null) clearInterval(staleTimer);
+    staleTimer = null;
+  };
+
+  // The last position stays on the map, marked with its age, until a new fix arrives
+  const reportStale = () => {
+    if (!lastFix) return;
+    onUpdate({
+      ...lastFix.state,
+      status: 'stale',
+      centerNonce: 0,
+      message: `信号弱 · 显示 ${formatAge(Date.now() - lastFix.at)}的位置`,
+    });
   };
 
   window.addEventListener('deviceorientation', handleOrientation, true);
 
   const watchId = navigator.geolocation.watchPosition(
     (pos) => {
+      if (stopped) return;
       const { latitude, longitude, altitude, accuracy, heading } = pos.coords;
+
+      if (!resortChecked && accuracy <= MAX_RESORT_PICK_ACCURACY_M) {
+        resortChecked = true;
+        const target = findResortForPosition(latitude, longitude, options.resorts ?? [], resort.id);
+        if (target && target !== resort.id) {
+          stop();
+          options.onNearbyResort?.(target);
+          return;
+        }
+      }
+
+      stopStaleTimer();
       const fallbackElev = (resort.bounds.minElevM + resort.bounds.maxElevM) / 2;
       const approxElev = altitude ?? fallbackElev;
       const [lx, ly, lz] = latLonToLocalScene(latitude, longitude, approxElev, resort.projection);
@@ -184,15 +284,15 @@ export function startBrowserGeolocation(
       const inBounds = Math.abs(lx) <= halfW && Math.abs(lz) <= halfD;
 
       if (!inBounds) {
-        latestState = {
+        lastFix = null;
+        onUpdate({
           status: 'out_of_bounds',
           lat: latitude,
           lng: longitude,
           altitude,
           accuracy,
           message: `当前位置不在${resortName}范围内（精度 ±${Math.round(accuracy)}m）`,
-        };
-        onUpdate(latestState);
+        });
         return;
       }
 
@@ -201,9 +301,11 @@ export function startBrowserGeolocation(
       if (altitude !== null) lastElevM = altitude;
 
       const match = matchTrailOrLift(lx, lz, resort, verticalTrend);
-      const effectiveHeading =
-        latestHeadingDeg ??
-        (typeof heading === 'number' && Number.isFinite(heading) ? Math.round(heading) : null);
+
+      if (!compassSeen) {
+        // Without a compass, use the direction of travel; GPS measures it from true north
+        publishHeading(typeof heading === 'number' && Number.isFinite(heading) ? normalizeDeg(heading + trueToScene) : null);
+      }
 
       const accText = accuracy <= 35 ? `±${Math.round(accuracy)}m` : `弱信号 ±${Math.round(accuracy)}m`;
       let message = `已定位至${resortName}（${accText}）`;
@@ -215,28 +317,34 @@ export function startBrowserGeolocation(
         message = `靠近 ${match.name}（约 ${match.distanceM}m）· ${accText}`;
       }
 
-      const centerNonce = hasCentered ? 0 : 1;
-      hasCentered = true;
-
-      latestState = {
+      const state: GpsPositionState = {
         status: 'active',
         lat: latitude,
         lng: longitude,
         altitude,
         accuracy,
-        headingDeg: effectiveHeading,
         localPos: [lx, match.kind === 'off_piste' ? ly : match.snappedY, lz],
         matchedKind: match.kind,
         matchedId: match.id,
         matchedName: match.name,
         matchedSlopeDeg: match.slopeDeg,
         distanceM: match.distanceM,
-        centerNonce,
         message,
       };
-      onUpdate(latestState);
+      lastFix = { state, at: Date.now() };
+      // Only the first fix inside the resort flies the camera; later ones leave it where the user put it
+      onUpdate({ ...state, centerNonce: hasCentered ? 0 : 1 });
+      hasCentered = true;
     },
     (err) => {
+      if (stopped) return;
+      if (err.code !== err.PERMISSION_DENIED && lastFix) {
+        reportStale();
+        if (staleTimer === null) staleTimer = setInterval(reportStale, STALE_REFRESH_MS);
+        return;
+      }
+      stopStaleTimer();
+      lastFix = null;
       const msg =
         err.code === err.PERMISSION_DENIED
           ? '请在 iOS Safari 设置中允许访问定位（需 HTTPS）'
@@ -252,8 +360,14 @@ export function startBrowserGeolocation(
     }
   );
 
-  return () => {
+  function stop(): void {
+    if (stopped) return;
+    stopped = true;
+    stopStaleTimer();
     window.removeEventListener('deviceorientation', handleOrientation, true);
     navigator.geolocation.clearWatch(watchId);
-  };
+    publishHeading(null);
+  }
+
+  return stop;
 }

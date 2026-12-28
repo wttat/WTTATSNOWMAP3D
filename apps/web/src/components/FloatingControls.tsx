@@ -16,7 +16,7 @@ import {
   startBrowserGeolocation,
 } from '../bridge/geolocation';
 import { useSkiMapStore } from '../store/useSkiMapStore';
-import type { CameraPreset, TerrainLayerMode } from '../types/resort';
+import type { CameraPreset, ResortData, ResortId, TerrainLayerMode } from '../types/resort';
 
 const CAMERA_CYCLE: { id: CameraPreset; label: string }[] = [
   { id: 'overview', label: '全景' },
@@ -26,6 +26,8 @@ const CAMERA_CYCLE: { id: CameraPreset; label: string }[] = [
 
 export function FloatingControls() {
   const stopGeoRef = useRef<(() => void) | null>(null);
+  // Set when locating found the user at another resort: locating resumes once that resort opens
+  const resumeGpsForRef = useRef<ResortId | null>(null);
 
   const resortData = useSkiMapStore((s) => s.resortData);
   const trailColorMode = useSkiMapStore((s) => s.trailColorMode);
@@ -45,8 +47,32 @@ export function FloatingControls() {
   const setDirectoryOpen = useSkiMapStore((s) => s.setDirectoryOpen);
   const setInfoOpen = useSkiMapStore((s) => s.setInfoOpen);
   const setGps = useSkiMapStore((s) => s.setGps);
+  const setResortLoading = useSkiMapStore((s) => s.setResortLoading);
+
+  const startGps = (data: ResortData, pickNearbyResort: boolean) => {
+    stopGeoRef.current?.();
+    stopGeoRef.current = startBrowserGeolocation(
+      data,
+      (nextState) => setGps(nextState),
+      pickNearbyResort
+        ? {
+            resorts: useSkiMapStore.getState().manifest?.resorts,
+            onNearbyResort: (resortId) => {
+              // The session has stopped itself; open the resort the user is at and locate there
+              stopGeoRef.current = null;
+              resumeGpsForRef.current = resortId;
+              setResortLoading(resortId);
+            },
+          }
+        : {}
+    );
+  };
 
   useEffect(() => {
+    if (resortData && resumeGpsForRef.current) {
+      if (resortData.id === resumeGpsForRef.current) startGps(resortData, false);
+      resumeGpsForRef.current = null;
+    }
     return () => {
       stopGeoRef.current?.();
       stopGeoRef.current = null;
@@ -61,7 +87,7 @@ export function FloatingControls() {
 
   const handleToggleGps = () => {
     if (!resortData) return;
-    if (gps.status === 'locating' || gps.status === 'active') {
+    if (gps.status === 'locating' || gps.status === 'active' || gps.status === 'stale') {
       stopGeoRef.current?.();
       stopGeoRef.current = null;
       setGps({ status: 'idle' });
@@ -69,10 +95,8 @@ export function FloatingControls() {
     }
     // Request iOS Safari compass permission synchronously within tap gesture
     void requestCompassPermissionIfSupported();
-    stopGeoRef.current?.();
-    stopGeoRef.current = startBrowserGeolocation(resortData, (nextState) => {
-      setGps(nextState);
-    });
+    // Tapping locate at another resort opens that resort
+    startGps(resortData, true);
   };
 
   const hasSatellite = Boolean(resortData);
@@ -166,7 +190,7 @@ export function FloatingControls() {
 
           <button
             type="button"
-            className={`ctrl-btn ${gps.status === 'active' || gps.status === 'locating' ? 'is-accent' : ''}`}
+            className={`ctrl-btn ${gps.status === 'active' || gps.status === 'locating' || gps.status === 'stale' ? 'is-accent' : ''}`}
             onClick={handleToggleGps}
             title="获取雪道级 GPS 位置并投影至 3D 雪场"
           >

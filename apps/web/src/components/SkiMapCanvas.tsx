@@ -7,6 +7,7 @@ import {
   rememberLoadedBundle,
   type ResortBundle,
 } from '../bridge/assetLoader';
+import { subscribeGpsHeading } from '../bridge/geolocation';
 import { registerProfileFlythroughController } from '../engine/profileFlythroughBridge';
 import { SceneManager } from '../engine/SceneManager';
 import { useSkiMapStore } from '../store/useSkiMapStore';
@@ -231,13 +232,16 @@ export function SkiMapCanvas() {
     }
   }, [resortData, selectedRunId]);
 
-  // Sync GPS beacon & compass cone on 3D mountain (only fly camera on initial lock or manual recenter)
+  // Compass headings arrive up to 60 times a second; they turn the beacon wedge without React
+  useEffect(() => subscribeGpsHeading((deg) => managerRef.current?.setGpsHeading(deg)), []);
+
+  // Place the GPS beacon on each position fix; only the first fix of a session flies the camera
   useEffect(() => {
-    if (gps.status === 'active' && gps.localPos) {
+    if ((gps.status === 'active' || gps.status === 'stale') && gps.localPos) {
       managerRef.current?.setGpsLocalPosition(
         gps.localPos,
-        gps.headingDeg,
-        Boolean(gps.centerNonce && gps.centerNonce > 0)
+        Boolean(gps.centerNonce && gps.centerNonce > 0),
+        gps.status === 'stale'
       );
     } else {
       managerRef.current?.setGpsLocalPosition(null);

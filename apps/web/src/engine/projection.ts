@@ -56,6 +56,17 @@ export function latLonToUtm(latDeg: number, lonDeg: number, utmZone = 50): { eas
   return { easting, northing };
 }
 
+/**
+ * Clockwise angle in degrees from the scene's -Z axis (UTM grid north) to true north at a position.
+ * A heading measured from true north becomes a scene heading by adding this angle. It is the UTM
+ * meridian convergence with the opposite sign: about +1 deg at Wanlong, 0 at Whistler.
+ */
+export function trueNorthGridBearingDeg(latDeg: number, lonDeg: number, utmZone: number): number {
+  const here = latLonToUtm(latDeg, lonDeg, utmZone);
+  const north = latLonToUtm(latDeg + 0.001, lonDeg, utmZone);
+  return (Math.atan2(north.easting - here.easting, north.northing - here.northing) * 180) / Math.PI;
+}
+
 export function latLonToLocalScene(
   latDeg: number,
   lonDeg: number,
