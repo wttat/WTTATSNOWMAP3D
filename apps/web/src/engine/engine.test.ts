@@ -11,7 +11,7 @@ import { pickFeatureAtScreenPoint } from './PickingService';
 import { latLonToLocalScene, latLonToUtm } from './projection';
 import { computeCompassRotationDeg } from './SceneManager';
 import { SpotLayer } from './SpotLayer';
-import { TerrainDrape, type TerrainHeightGrid } from './terrainDrape';
+import { TerrainDrape, type SightBlocker, type TerrainHeightGrid, type TerrainPosition } from './terrainDrape';
 import { TrailLayer } from './TrailLayer';
 import type { ResortData, SkiLift, SkiRun } from '../types/resort';
 
@@ -124,6 +124,182 @@ describe('wide-tolerance touch picking', () => {
     const miss = pickFeatureAtScreenPoint(200, 200, rect, camera, mockResort, 'all', paths);
     expect(miss).toBeNull();
     expect(pickFeatureAtScreenPoint(200, tapY, rect, camera, mockResort, 'advanced', paths)).toBeNull();
+  });
+
+  const ridgeCamera = () => {
+    const camera = new THREE.PerspectiveCamera(50, 1, 20, 26000);
+    camera.position.set(-600, 120, 0);
+    camera.lookAt(300, 0, 0);
+    camera.updateMatrixWorld();
+    camera.updateProjectionMatrix();
+    return camera;
+  };
+  const ridgeRect = { left: 0, top: 0, width: 400, height: 400 } as DOMRect;
+  const flatRun = (id: string, x: number) => ({
+    id,
+    difficulty: 'intermediate',
+    segments: [{ difficulty: 'intermediate', points: [[x, 0, -150, 1800, 10, 0], [x, 0, 150, 1790, 10, 300]] }],
+  });
+  const screenOf = (camera: THREE.Camera, x: number, y: number, z: number) => {
+    const v = new THREE.Vector3(x, y, z).project(camera);
+    return [(v.x * 0.5 + 0.5) * 400, (-v.y * 0.5 + 0.5) * 400] as const;
+  };
+
+  it('skips a run hidden behind a ridge and picks the visible one next to it', () => {
+    const camera = ridgeCamera();
+    // Behind the ridge, and a front run on the near slope that shows a few pixels below it
+    const [hx, hy] = screenOf(camera, 300, 0, 0);
+    const resort = {
+      lifts: [],
+      runs: [flatRun('behind', 300), flatRun('front', -60)],
+    } as unknown as ResortData;
+    const behind: TerrainPosition[] = [[300, 0, -150], [300, 0, 150]];
+    // Walk up the near slope (y = 160 * (1 + x / 400)) until it is 6 px below the hidden run
+    let frontX = -400;
+    while (screenOf(camera, frontX, 160 * (1 + frontX / 400), 0)[1] > hy + 6) frontX += 0.5;
+    const frontY = 160 * (1 + frontX / 400);
+    expect(frontX).toBeLessThan(-12);
+    const front: TerrainPosition[] = [[frontX, frontY, -150], [frontX, frontY, 150]];
+    const paths = new Map([['behind', [behind]], ['front', [front]]]);
+    expect(ridge.hidesPoint(camera.position, new THREE.Vector3(300, 0, 0))).toBe(true);
+    expect(ridge.hidesPoint(camera.position, new THREE.Vector3(frontX, frontY, 0))).toBe(false);
+
+    // Without the sight test the hidden run wins (it is nearer the finger); with it the visible one does
+    expect(pickFeatureAtScreenPoint(hx, hy, ridgeRect, camera, resort, 'all', paths)?.id).toBe('behind');
+    expect(
+      pickFeatureAtScreenPoint(hx, hy, ridgeRect, camera, resort, 'all', paths, { isSightBlocked: ridgeBlocker })?.id
+    ).toBe('front');
+  });
+
+  it('picks nothing when every feature under the finger is hidden', () => {
+    const camera = ridgeCamera();
+    const [hx, hy] = screenOf(camera, 300, 0, 0);
+    const resort = { lifts: [], runs: [flatRun('behind', 300)] } as unknown as ResortData;
+    const paths = new Map([['behind', [[[300, 0, -150], [300, 0, 150]] as TerrainPosition[]]]]);
+    expect(pickFeatureAtScreenPoint(hx, hy, ridgeRect, camera, resort, 'all', paths)?.id).toBe('behind');
+    expect(
+      pickFeatureAtScreenPoint(hx, hy, ridgeRect, camera, resort, 'all', paths, { isSightBlocked: ridgeBlocker })
+    ).toBeNull();
+  });
+
+  it('still picks a lift where its cable clears the ridge, but not where the ridge hides it', () => {
+    const camera = ridgeCamera();
+    // A cable from the far valley floor up to 600 m, rising across the camera's view of the ridge
+    const cable: [number, number, number][] = [[300, 5, 0], [300, 600, 0]];
+    const resort = {
+      lifts: [{ id: 'gondola', cableUp: cable }],
+      runs: [],
+    } as unknown as ResortData;
+    const paths = new Map();
+    const opts = { isSightBlocked: ridgeBlocker };
+    const [lowX, lowY] = screenOf(camera, 300, 20, 0);
+    const [highX, highY] = screenOf(camera, 300, 450, 0);
+    expect(pickFeatureAtScreenPoint(lowX, lowY, ridgeRect, camera, resort, 'all', paths)?.id).toBe('gondola');
+    expect(pickFeatureAtScreenPoint(lowX, lowY, ridgeRect, camera, resort, 'all', paths, opts)).toBeNull();
+    expect(pickFeatureAtScreenPoint(highX, highY, ridgeRect, camera, resort, 'all', paths, opts)?.id).toBe('gondola');
+  });
+
+  it('ignores the part of a line behind the camera instead of mirroring it onto the screen', () => {
+    const camera = new THREE.PerspectiveCamera(50, 1, 20, 26000);
+    camera.position.set(0, 50, 0);
+    camera.lookAt(0, 50, -100);
+    camera.updateMatrixWorld();
+    camera.updateProjectionMatrix();
+    // From 400 m in front of the camera to 400 m behind it, 30 m below eye level
+    const line: TerrainPosition[] = [[0, 20, -400], [0, 20, 400]];
+    const resort = { lifts: [], runs: [flatRun('through', 0)] } as unknown as ResortData;
+    const paths = new Map([['through', [line]]]);
+    // The kept (front) part ends at the near plane, low on the screen; taps above the horizon miss
+    const [fx, fy] = screenOf(camera, 0, 20, -400);
+    expect(pickFeatureAtScreenPoint(fx, fy + 2, ridgeRect, camera, resort, 'all', paths)?.id).toBe('through');
+    expect(pickFeatureAtScreenPoint(200, 120, ridgeRect, camera, resort, 'all', paths)).toBeNull();
+  });
+});
+
+// A 160 m ridge along x = 0 between flat 0 m valleys; the picking tests look east over it from x = -600.
+const ridge = new TerrainDrape({
+  size: 3, minX: -400, maxX: 400, minZ: -400, maxZ: 400,
+  ys: new Float32Array([0, 160, 0, 0, 160, 0, 0, 160, 0]),
+});
+const ridgeBlocker: SightBlocker = (eye, p) => ridge.hidesPoint(eye, p);
+
+describe('terrain sight test', () => {
+  // Random rough terrain: compare against a three.js raycast on the same GLB-style triangles
+  const size = 33;
+  const rand = (() => {
+    let s = 12345;
+    return () => ((s = (s * 1103515245 + 12345) % 2147483648) / 2147483648);
+  })();
+  const ys = new Float32Array(size * size);
+  for (let j = 0; j < size; j++) {
+    for (let i = 0; i < size; i++) {
+      ys[j * size + i] = 300 * Math.sin(i * 0.37) * Math.cos(j * 0.29) + 120 * rand();
+    }
+  }
+  const grid: TerrainHeightGrid = { size, minX: -1600, maxX: 1600, minZ: -1600, maxZ: 1600, ys };
+  const drape = new TerrainDrape(grid);
+  const geometry = new THREE.BufferGeometry();
+  const pos: number[] = [];
+  const index: number[] = [];
+  const step = 3200 / (size - 1);
+  for (let j = 0; j < size; j++) {
+    for (let i = 0; i < size; i++) pos.push(-1600 + i * step, ys[j * size + i], -1600 + j * step);
+  }
+  for (let j = 0; j < size - 1; j++) {
+    for (let i = 0; i < size - 1; i++) {
+      const v00 = j * size + i;
+      const v10 = v00 + 1;
+      const v01 = v00 + size;
+      const v11 = v01 + 1;
+      // Same v01–v10 split as terrain.glb
+      index.push(v00, v01, v10, v10, v01, v11);
+    }
+  }
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geometry.setIndex(index);
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  mesh.updateMatrixWorld();
+  const raycaster = new THREE.Raycaster();
+
+  it('agrees with a raycast against the terrain triangles', () => {
+    let agree = 0;
+    let checked = 0;
+    for (let n = 0; n < 1500; n++) {
+      const eye = new THREE.Vector3(-2400 + rand() * 4800, 600 + rand() * 1400, -2400 + rand() * 4800);
+      const tx = -1550 + rand() * 3100;
+      const tz = -1550 + rand() * 3100;
+      const target = new THREE.Vector3(tx, drape.position(drape.vertex(tx, tz, 0))[1] + 2, tz);
+      const dist = eye.distanceTo(target);
+      raycaster.set(eye, target.clone().sub(eye).normalize());
+      raycaster.far = dist;
+      // Hidden when the terrain rises above the line well before the end margin
+      const hits = raycaster.intersectObject(mesh, false).filter((h) => h.distance < dist - Math.max(12, dist * 0.003));
+      // Skip grazing lines: the sight test needs the terrain to rise 1 m above the line, so only
+      // compare where the line is clearly above the terrain everywhere or clearly cut by it
+      let deepest = -Infinity;
+      const cut = 1 - Math.max(12, dist * 0.003) / dist;
+      for (let k = 0; k <= 4000; k++) {
+        const s = (cut * k) / 4000;
+        const x = eye.x + (target.x - eye.x) * s;
+        const z = eye.z + (target.z - eye.z) * s;
+        if (Math.abs(x) > 1600 || Math.abs(z) > 1600) continue;
+        deepest = Math.max(deepest, drape.position(drape.vertex(x, z, 0))[1] - (eye.y + (target.y - eye.y) * s));
+      }
+      if (deepest > -2 && deepest < 4) continue;
+      checked++;
+      if (drape.hidesPoint(eye, target) === hits.length > 0) agree++;
+    }
+    expect(checked).toBeGreaterThan(1000);
+    expect(agree).toBe(checked);
+  });
+
+  it('treats points on open slopes, beyond the grid, or seen from inside the mountain as visible', () => {
+    const flat = new TerrainDrape(flatTrailGrid);
+    expect(flat.hidesPoint(new THREE.Vector3(-250, 400, 0), new THREE.Vector3(250, 100, 0))).toBe(false);
+    expect(flat.hidesPoint(new THREE.Vector3(-900, 400, 0), new THREE.Vector3(-800, 100, 0))).toBe(false);
+    expect(ridge.hidesPoint(new THREE.Vector3(0, 100, 0), new THREE.Vector3(300, 0, 0))).toBe(false);
+    // Low sight line just above a crest within the end margin is not hidden
+    expect(ridge.hidesPoint(new THREE.Vector3(-600, 165, 0), new THREE.Vector3(8, 159, 0))).toBe(false);
   });
 });
 

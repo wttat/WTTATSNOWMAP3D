@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { getRunDisplayNames } from '../displayNames';
 import type { DifficultyFilter, ResortData } from '../types/resort';
 import { DIFFICULTY_META, getLiftMeta, matchesDifficultyFilter } from './colors';
+import type { SightBlocker } from './terrainDrape';
 
 interface ManagedLabel {
   id: string;
@@ -29,6 +30,7 @@ export class LabelOverlayManager {
   private onSelectGlade?: (id: string) => void;
 
   private items: ManagedLabel[] = [];
+  private sightBlocker: SightBlocker | null = null;
   private showLabels = true;
   private filter: DifficultyFilter = 'all';
   private selectedRunId: string | null = null;
@@ -50,8 +52,10 @@ export class LabelOverlayManager {
     this.onSelectGlade = onSelectGlade;
   }
 
-  public setResort(resort: ResortData): void {
+  /** `sightBlocker` hides labels whose anchor is behind terrain (selected labels stay). */
+  public setResort(resort: ResortData, sightBlocker: SightBlocker | null = null): void {
     this.clear();
+    this.sightBlocker = sightBlocker;
 
     const frag = document.createDocumentFragment();
 
@@ -293,7 +297,10 @@ export class LabelOverlayManager {
         const overlaps = placed.some(
           (p) => Math.abs(p.x - c.sx) < (p.w + c.item.estWidth) * 0.5 + 8 && Math.abs(p.y - c.sy) < (p.h + h) * 0.5 + 6
         );
-        const keep = c.selected || (shownCount < maxLabels && !overlaps);
+        // Sight test last, so it runs only for the dozen labels that would be shown
+        const keep =
+          c.selected ||
+          (shownCount < maxLabels && !overlaps && !this.sightBlocker?.(camera.position, c.item.anchor));
         if (keep) {
           placed.push({ x: c.sx, y: c.sy, w: c.item.estWidth, h });
           shownCount++;
@@ -373,6 +380,7 @@ export class LabelOverlayManager {
   public clear(): void {
     this.container.innerHTML = '';
     this.items = [];
+    this.sightBlocker = null;
   }
 
   public dispose(): void {

@@ -22,6 +22,7 @@ import {
 } from './solar';
 import { SpotLayer } from './SpotLayer';
 import { SunLayer } from './SunLayer';
+import { TerrainDrape, type SightBlocker } from './terrainDrape';
 import { TerrainLayer } from './TerrainLayer';
 import { TrailLayer } from './TrailLayer';
 
@@ -120,6 +121,8 @@ export class SceneManager {
   private readonly downDir = new THREE.Vector3(0, -1, 0);
 
   private resort: ResortData | null = null;
+  /** Terrain sight test of the loaded resort, shared by tap picking and label culling. */
+  private sightBlocker: SightBlocker | null = null;
   private loadToken = 0;
   private currentFilter: DifficultyFilter = 'all';
   private selectedRunId: string | null = null;
@@ -331,6 +334,8 @@ export class SceneManager {
     onBuildStage?.('构建 3D 雪道与缆车模型…');
 
     this.resort = resort;
+    const sightTerrain = new TerrainDrape(trailHeightGrid);
+    this.sightBlocker = (eye, point) => sightTerrain.hidesPoint(eye, point);
     this.stopRunFlythrough();
     this.profileFollow = null;
     this.sunSchedule = null;
@@ -351,7 +356,7 @@ export class SceneManager {
     this.liftLayer.setLifts(resort.lifts);
     this.liftLayer.setAnimate(options.animateLifts);
     this.spotLayer.setSpots(resort.spots, sampler);
-    this.labelOverlay.setResort(resort);
+    this.labelOverlay.setResort(resort, this.sightBlocker);
     this.labelOverlay.setFilter('all');
     this.labelOverlay.setSelection(null, null);
 
@@ -1003,7 +1008,8 @@ export class SceneManager {
       this.camera,
       this.resort,
       this.currentFilter,
-      this.trailLayer.pickingPaths
+      this.trailLayer.pickingPaths,
+      { isSightBlocked: this.sightBlocker ?? undefined }
     );
 
     if (!hit) {

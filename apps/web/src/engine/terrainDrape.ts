@@ -9,6 +9,22 @@ export interface TerrainHeightGrid {
 
 export type TerrainPosition = [x: number, y: number, z: number];
 
+export interface PointLike {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+}
+
+/** True when terrain covers `point` as seen from `eye` (TerrainDrape.hidesPoint). */
+export type SightBlocker = (eye: PointLike, point: PointLike) => boolean;
+
+// Sight tests ignore terrain this close to the target, so a run lying on the ground or just past a
+// gentle crest still counts as visible (draped ribbons are 9–23 m wide).
+const SIGHT_END_MARGIN_M = 12;
+const SIGHT_END_MARGIN_RATIO = 0.003;
+// Terrain must rise this far above the sight line to hide a point.
+const SIGHT_HEIGHT_TOLERANCE_M = 1;
+
 interface GridPoint {
   u: number;
   v: number;
@@ -87,7 +103,68 @@ export class TerrainDrape {
   }
 
   public position({ u, v }: GridPoint): TerrainPosition {
-    const { size, minX, minZ, ys } = this.grid;
+    const { minX, minZ } = this.grid;
+    return [minX + u * this.stepX, this.heightAtGrid(u, v), minZ + v * this.stepZ];
+  }
+
+  /**
+   * True when the terrain surface blocks the straight line from `eye` to `target`, so the
+   * rendered terrain covers that point. Exact for the GLB triangles: along the line the gap between
+   * terrain and line is linear inside each triangle, so checking every grid and diagonal crossing
+   * finds the highest terrain. Terrain within a few metres of the target is ignored. If the eye
+   * is under the surface (camera inside a mountain) nothing is reported as hidden.
+   */
+  public hidesPoint(eye: PointLike, target: PointLike): boolean {
+    const { size, minX, minZ } = this.grid;
+    const last = size - 1;
+    const dx = target.x - eye.x;
+    const dy = target.y - eye.y;
+    const dz = target.z - eye.z;
+    const dist = Math.hypot(dx, dy, dz);
+    const margin = Math.max(SIGHT_END_MARGIN_M, dist * SIGHT_END_MARGIN_RATIO);
+    if (dist <= margin) return false;
+
+    const eu = (eye.x - minX) / this.stepX;
+    const ev = (eye.z - minZ) / this.stepZ;
+    const du = dx / this.stepX;
+    const dv = dz / this.stepZ;
+    const eyeInside = eu >= 0 && eu <= last && ev >= 0 && ev <= last;
+    if (eyeInside && this.heightAtGrid(eu, ev) - eye.y > SIGHT_HEIGHT_TOLERANCE_M) return false;
+
+    // Clip the checked part of the line to the grid; outside it there is no surface
+    // (the pedestal skirt hangs below the edge, which the edge sample covers).
+    let s0 = 0;
+    let s1 = 1 - margin / dist;
+    for (const [start, delta] of [[eu, du], [ev, dv]]) {
+      if (Math.abs(delta) < 1e-12) {
+        if (start < 0 || start > last) return false;
+        continue;
+      }
+      const a = (0 - start) / delta;
+      const b = (last - start) / delta;
+      s0 = Math.max(s0, Math.min(a, b));
+      s1 = Math.min(s1, Math.max(a, b));
+    }
+    if (s0 > s1) return false;
+
+    const blocked = (s: number) =>
+      this.heightAtGrid(eu + du * s, ev + dv * s) - (eye.y + dy * s) > SIGHT_HEIGHT_TOLERANCE_M;
+    if (blocked(s0) || blocked(s1)) return true;
+    // Grid lines u = k, v = k and the cell diagonals u + v = k
+    for (const [start, delta] of [[eu, du], [ev, dv], [eu + ev, du + dv]]) {
+      if (Math.abs(delta) < 1e-12) continue;
+      const from = start + delta * s0;
+      const to = start + delta * s1;
+      const hi = Math.max(from, to);
+      for (let k = Math.floor(Math.min(from, to)) + 1; k < hi; k++) {
+        if (blocked((k - start) / delta)) return true;
+      }
+    }
+    return false;
+  }
+
+  private heightAtGrid(u: number, v: number): number {
+    const { size, ys } = this.grid;
     const clampedU = Math.max(0, Math.min(size - 1, u));
     const clampedV = Math.max(0, Math.min(size - 1, v));
     const i = Math.min(size - 2, Math.floor(clampedU));
@@ -98,10 +175,9 @@ export class TerrainDrape {
     const h10 = ys[row + 1];
     const h01 = ys[row + size];
     // The GLB splits each cell along v01–v10, not the other diagonal.
-    const y = fu + fv <= 1
+    return fu + fv <= 1
       ? ys[row] * (1 - fu - fv) + h10 * fu + h01 * fv
       : ys[row + size + 1] * (fu + fv - 1) + h10 * (1 - fv) + h01 * (1 - fu);
-    return [minX + u * this.stepX, y, minZ + v * this.stepZ];
   }
 
   public projectLine(vertices: readonly GridPoint[]): TerrainPosition[] {
