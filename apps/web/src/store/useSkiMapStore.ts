@@ -239,29 +239,35 @@ export const useSkiMapStore = create<SkiMapState>((set) => ({
   setSunPlaying: (sunPlaying) => set({ sunPlaying }),
 
   selectRun: (runId) =>
-    set({
+    set((s) => ({
       selectedRunId: runId,
       selectedLiftId: null,
       selectedGladeId: null,
       profileCursorIndex: null,
       directoryOpen: false,
-    }),
+      // The sun bar and its pause button hide while something is selected
+      sunPlaying: runId ? false : s.sunPlaying,
+    })),
   selectLift: (liftId) =>
-    set({
+    set((s) => ({
       selectedLiftId: liftId,
       selectedRunId: null,
       selectedGladeId: null,
       profileCursorIndex: null,
       directoryOpen: false,
-    }),
+      // The sun bar and its pause button hide while something is selected
+      sunPlaying: liftId ? false : s.sunPlaying,
+    })),
   selectGlade: (gladeId) =>
-    set({
+    set((s) => ({
       selectedGladeId: gladeId,
       selectedRunId: null,
       selectedLiftId: null,
       profileCursorIndex: null,
       directoryOpen: false,
-    }),
+      // The sun bar and its pause button hide while something is selected
+      sunPlaying: gladeId ? false : s.sunPlaying,
+    })),
   clearSelection: () =>
     set({ selectedRunId: null, selectedLiftId: null, selectedGladeId: null, profileCursorIndex: null }),
   setProfileCursorIndex: (profileCursorIndex) => set({ profileCursorIndex }),

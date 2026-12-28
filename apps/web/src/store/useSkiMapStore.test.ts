@@ -29,6 +29,26 @@ describe('useSkiMapStore resort loading & GPS reset', () => {
   });
 });
 
+describe('sun timelapse and selection', () => {
+  it('pauses the timelapse when a run, lift or glade is selected, since its pause button hides', () => {
+    const store = useSkiMapStore.getState();
+    for (const select of [
+      () => store.selectRun('run-1'),
+      () => store.selectLift('lift-1'),
+      () => store.selectGlade('glade-1'),
+    ]) {
+      useSkiMapStore.setState({ sunPlaying: true });
+      select();
+      expect(useSkiMapStore.getState().sunPlaying).toBe(false);
+    }
+
+    useSkiMapStore.setState({ sunPlaying: true });
+    store.selectRun(null);
+    store.clearSelection();
+    expect(useSkiMapStore.getState().sunPlaying).toBe(true);
+  });
+});
+
 describe('remembering the last opened resort', () => {
   async function reopenStore() {
     vi.resetModules();
