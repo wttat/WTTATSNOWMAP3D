@@ -1,8 +1,9 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { precacheAppShell } from './scripts/precacheAppShell';
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), precacheAppShell()],
   base: './',
   build: {
     target: 'es2020',
