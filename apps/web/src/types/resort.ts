@@ -204,11 +204,16 @@ export interface LiftMetrics {
   avgSlopeDeg: number;
 }
 
+/** OSM lifecycle of a lift that is not running (absent on operating lifts). */
+export type LiftStatus = 'proposed' | 'planned' | 'construction' | 'disused' | 'abandoned';
+
 export interface SkiLift {
   id: string;
   nameZh: string;
   nameEn: string;
   type: LiftType;
+  /** Set when OSM marks the lift as not operating: drawn dashed, not counted, serves no runs. */
+  status?: LiftStatus;
   occupancy: number | null;
   hasBubble: boolean;
   isHeated: boolean;

@@ -161,3 +161,24 @@ describe('run sun badge', () => {
     expect(html).not.toContain('sun-exp-badge');
   });
 });
+
+describe('lift status', () => {
+  it('marks a proposed lift as not rideable on its card', () => {
+    const planned = resort.lifts.find((l) => l.status === 'proposed')!;
+    useSkiMapStore.setState({ resortData: resort, selectedRunId: null, selectedLiftId: planned.id });
+    const html = renderToStaticMarkup(<DetailBottomSheet />);
+    expect(html).toContain('<span class="seg-badge is-idle">规划中</span>');
+    expect(html).toContain('目前不能乘坐');
+    expect(html).toContain('尚未建成');
+    expect(html).not.toContain('上站可达雪道');
+  });
+
+  it('shows working lifts without a status badge', () => {
+    const built = resort.lifts.find((l) => l.status === undefined && l.servesRunIds.length > 0)!;
+    useSkiMapStore.setState({ resortData: resort, selectedRunId: null, selectedLiftId: built.id });
+    const html = renderToStaticMarkup(<DetailBottomSheet />);
+    expect(html).not.toContain('is-idle');
+    expect(html).toContain('上站可达雪道');
+    useSkiMapStore.setState({ selectedLiftId: null });
+  });
+});

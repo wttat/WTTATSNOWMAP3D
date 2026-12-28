@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { isLiftOperating } from '../liftStatus';
 import type { SkiLift } from '../types/resort';
 import { getLiftMeta, isSurfaceLiftType, LIFT_TYPE_META } from './colors';
 
@@ -8,7 +9,13 @@ interface LiftVisualItem {
   group: THREE.Group;
   cableMats: THREE.MeshStandardMaterial[];
   stationRoofMats: THREE.MeshStandardMaterial[];
+  /** Proposed, under construction or disused: drawn as a faint dashed line. */
+  idle: boolean;
 }
+
+const IDLE_LIFT_OPACITY = 0.62;
+const IDLE_LIFT_DASH_M = 40;
+const IDLE_LIFT_GAP_M = 28;
 
 interface CarrierTrack {
   upPoints: THREE.Vector3[];
@@ -127,6 +134,36 @@ function createChairFrameGeometry(): THREE.BufferGeometry {
   return mergeParts(parts);
 }
 
+/**
+ * A tube along `points` broken into dashes, for lifts that cannot be ridden. Returns null when the
+ * route is too short to draw.
+ */
+export function createDashedTubeGeometry(
+  points: [number, number, number][],
+  radius: number,
+  dashM = IDLE_LIFT_DASH_M,
+  gapM = IDLE_LIFT_GAP_M
+): THREE.BufferGeometry | null {
+  if (points.length < 2) return null;
+  const curve = new THREE.CatmullRomCurve3(
+    points.map((p) => new THREE.Vector3(p[0], p[1], p[2])),
+    false,
+    'catmullrom',
+    0.15
+  );
+  const length = curve.getLength();
+  const parts: THREE.BufferGeometry[] = [];
+  for (let start = 0; start < length; start += dashM + gapM) {
+    const end = Math.min(length, start + dashM);
+    if (end - start < 2) break;
+    const steps = Math.max(1, Math.ceil((end - start) / 10));
+    const dash: THREE.Vector3[] = [];
+    for (let i = 0; i <= steps; i++) dash.push(curve.getPointAt((start + ((end - start) * i) / steps) / length));
+    parts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(dash), steps, radius, 4, false));
+  }
+  return parts.length > 0 ? mergeParts(parts) : null;
+}
+
 function samplePolylinePose(
   pts: THREE.Vector3[],
   t: number,
@@ -203,6 +240,29 @@ export class LiftLayer {
       const cableMats: THREE.MeshStandardMaterial[] = [];
       const stationRoofMats: THREE.MeshStandardMaterial[] = [];
       const isSurface = isSurfaceLiftType(lift.type);
+
+      if (!isLiftOperating(lift)) {
+        // Not built or out of use: only a faint dashed line along the route, no stations, towers or cabins.
+        const dashMat = new THREE.MeshStandardMaterial({
+          color: liftColor,
+          emissive: liftColor,
+          emissiveIntensity: 0.28,
+          roughness: 0.4,
+          metalness: 0.2,
+          transparent: true,
+          opacity: IDLE_LIFT_OPACITY,
+        });
+        const dashGeo = createDashedTubeGeometry(lift.cableUp, isSurface ? 2.4 : 1.6);
+        if (dashGeo) {
+          const dashMesh = new THREE.Mesh(dashGeo, dashMat);
+          dashMesh.renderOrder = 6;
+          liftGroup.add(dashMesh);
+        }
+        cableMats.push(dashMat);
+        this.group.add(liftGroup);
+        this.liftItems.set(lift.id, { lift, group: liftGroup, cableMats, stationRoofMats, idle: true });
+        continue;
+      }
 
       // 1. Distinct Bottom & Top Stations per lift type
       for (const st of [lift.bottomStation, lift.topStation]) {
@@ -428,7 +488,7 @@ export class LiftLayer {
       }
 
       this.group.add(liftGroup);
-      this.liftItems.set(lift.id, { lift, group: liftGroup, cableMats, stationRoofMats });
+      this.liftItems.set(lift.id, { lift, group: liftGroup, cableMats, stationRoofMats, idle: false });
     }
 
     // 3. Build single InstancedMesh pair for ALL pylons (shaft + T-crossarm)
@@ -549,7 +609,7 @@ export class LiftLayer {
       const isSelected = item.lift.id === selectedLiftId;
       const isHighlighted = highlightedLiftIds.has(item.lift.id);
 
-      let opacity = 0.94;
+      let opacity = item.idle ? IDLE_LIFT_OPACITY : 0.94;
       let emissive = 0.28;
       if (hasAnySelection) {
         if (isSelected) {
@@ -559,7 +619,7 @@ export class LiftLayer {
           opacity = 0.98;
           emissive = 0.65;
         } else {
-          opacity = 0.22;
+          opacity = item.idle ? 0.14 : 0.22;
           emissive = 0.05;
         }
       }

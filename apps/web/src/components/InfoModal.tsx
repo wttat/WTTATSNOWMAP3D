@@ -79,6 +79,10 @@ export function InfoModal() {
                 </div>
               );
             })}
+            <div className="legend-item">
+              <span className="legend-line is-idle-lift" />
+              <span>虚线·规划中/在建/停用的缆车（不能乘坐）</span>
+            </div>
           </div>
         </div>
 
