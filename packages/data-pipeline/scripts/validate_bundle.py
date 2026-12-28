@@ -183,6 +183,10 @@ def main() -> None:
                 errors.append(f"{slug}.{r['id']}: non-positive length")
             if m["maxSlopeDeg"] > 62.0:
                 errors.append(f"{slug}.{r['id']}: unrealistic maxSlopeDeg={m['maxSlopeDeg']}")
+            if m["avgSlopeDeg"] > m["maxSlopeDeg"] + 0.1:
+                errors.append(f"{slug}.{r['id']}: avgSlopeDeg={m['avgSlopeDeg']} exceeds maxSlopeDeg={m['maxSlopeDeg']}")
+            if m["verticalDropM"] > m["maxElevM"] - m["minElevM"] + 1:
+                errors.append(f"{slug}.{r['id']}: verticalDropM={m['verticalDropM']} exceeds its elevation range")
             if not r.get("profile"):
                 errors.append(f"{slug}.{r['id']}: missing elevation profile")
 
