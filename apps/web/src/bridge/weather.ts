@@ -270,6 +270,19 @@ function buildUrl(lat: number, lng: number, elevationM: number, timeZone: string
   return `https://api.open-meteo.com/v1/forecast?${params.toString()}`;
 }
 
+/** Elevation of the "山脚" forecast: the resort's own setting, else its lowest run point. */
+export function getWeatherBaseElevM(resort: Pick<ResortData, 'bounds' | 'weatherBaseElevM'>): number {
+  return resort.weatherBaseElevM ?? resort.bounds.minElevM;
+}
+
+/** A saved forecast is only reused while it was made for the same two elevations. */
+function matchesElevations(weather: ResortWeatherData, resort: ResortData): boolean {
+  return (
+    weather.summit.elevationM === Math.round(resort.bounds.maxElevM) &&
+    weather.base.elevationM === Math.round(getWeatherBaseElevM(resort))
+  );
+}
+
 export async function fetchResortWeather(resort: ResortData, forceRefresh = false): Promise<ResortWeatherData> {
   const timeZone = resort.timeZone ?? DEFAULT_RESORT_TIME_ZONE;
   const cacheKey = `${resort.id}_${timeZone}`;
@@ -278,11 +291,11 @@ export async function fetchResortWeather(resort: ResortData, forceRefresh = fals
 
   if (!forceRefresh) {
     const inMem = memCache.get(cacheKey);
-    if (inMem && now - inMem.fetchedAt < CACHE_TTL_MS) {
+    if (inMem && now - inMem.fetchedAt < CACHE_TTL_MS && matchesElevations(inMem, resort)) {
       return inMem;
     }
     const saved = readSavedWeather(storageKey);
-    if (saved && now - saved.fetchedAt < CACHE_TTL_MS) {
+    if (saved && now - saved.fetchedAt < CACHE_TTL_MS && matchesElevations(saved, resort)) {
       memCache.set(cacheKey, saved);
       return saved;
     }
@@ -312,7 +325,8 @@ export async function fetchResortWeather(resort: ResortData, forceRefresh = fals
 async function requestForecast(resort: ResortData, timeZone: string, now: number): Promise<ResortWeatherData> {
   const { centerLat, centerLng } = resort.projection;
   const summitUrl = buildUrl(centerLat, centerLng, resort.bounds.maxElevM, timeZone);
-  const baseUrl = buildUrl(centerLat, centerLng, resort.bounds.minElevM, timeZone);
+  const baseElevM = getWeatherBaseElevM(resort);
+  const baseUrl = buildUrl(centerLat, centerLng, baseElevM, timeZone);
 
   // Never kicked, so this limits the whole request, body included
   const watchdog = startStallWatchdog(WEATHER_TIMEOUT_MS);
@@ -332,7 +346,7 @@ async function requestForecast(resort: ResortData, timeZone: string, now: number
       resortId: resort.id,
       fetchedAt: now,
       summit: parseElevationSnapshot(rawSummit, resort.bounds.maxElevM),
-      base: parseElevationSnapshot(rawBase, resort.bounds.minElevM),
+      base: parseElevationSnapshot(rawBase, baseElevM),
     };
   } catch (err) {
     throw watchdog.translate(err);

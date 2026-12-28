@@ -9,6 +9,9 @@ paddingM: 1100
 nightSkiing: false
 cameraAzimuthDeg: 20
 cameraElevationDeg: 32
+# 「山脚」天气用前山最低点（3 号索道底站、卧龙湾道/青格里道终点）。后山野雪线一直延伸到 1182 m 的谷底，
+# 普通游客滑不到，不适合当山脚。
+weatherBaseElevM: 1385
 liftNameOverrides: {}
 unnamedLiftLabels:
   gondola: "高速箱式缆车"

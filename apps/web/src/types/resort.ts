@@ -234,6 +234,8 @@ export interface ResortData {
   tagline: string;
   region: string;
   timeZone?: string;
+  /** Elevation of the "山脚" forecast when the lowest run point is not a sensible base. */
+  weatherBaseElevM?: number;
   spots?: ResortSpot[];
   gladeZones?: GladeZone[];
   version: string;

@@ -1373,11 +1373,11 @@
           87.46133
         ]
       ],
-      "bundleBytes": 5984451,
+      "bundleBytes": 5984475,
       "files": {
         "resort.json": {
-          "bytes": 847789,
-          "sha256": "819c82149a9400a6"
+          "bytes": 847813,
+          "sha256": "f7ab21d5d9bc81f0"
         },
         "terrain.glb": {
           "bytes": 2843288,
