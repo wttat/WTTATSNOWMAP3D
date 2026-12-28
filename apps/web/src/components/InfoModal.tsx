@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Check, Download, Share, X } from 'lucide-react';
-import { cacheResortForOffline } from '../bridge/assetLoader';
+import { cacheResortForOffline, getLoadedResortFiles } from '../bridge/assetLoader';
 import { getResortDisplayName } from '../displayNames';
 import { getLiftMeta } from '../engine/colors';
 import { useSkiMapStore } from '../store/useSkiMapStore';
@@ -43,7 +43,9 @@ export function InfoModal() {
 
   const handleCacheOffline = async () => {
     setCaching(true);
-    const ok = await cacheResortForOffline(currentResortId);
+    // Cache the set that is on screen; the manifest is only used before the resort has opened
+    const files = getLoadedResortFiles(currentResortId) ?? currentEntry?.files;
+    const ok = await cacheResortForOffline(currentResortId, files);
     markResortCached(currentResortId, ok);
     setCaching(false);
   };

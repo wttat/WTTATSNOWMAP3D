@@ -11,7 +11,6 @@ import {
   Moon,
   Sun,
 } from 'lucide-react';
-import { getResortAssetUrls } from '../bridge/assetLoader';
 import {
   requestCompassPermissionIfSupported,
   startBrowserGeolocation,
@@ -76,7 +75,7 @@ export function FloatingControls() {
     });
   };
 
-  const hasSatellite = resortData ? Boolean(getResortAssetUrls(resortData.id).satellite) : false;
+  const hasSatellite = Boolean(resortData);
 
   const handleCycleTerrainLayer = () => {
     const order: TerrainLayerMode[] = hasSatellite

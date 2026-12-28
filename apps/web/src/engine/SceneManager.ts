@@ -261,7 +261,7 @@ export class SceneManager {
 
   public async loadResort(
     resort: ResortData,
-    urls: { glb: string; albedo: string; slope: string; satellite: string | null },
+    urls: { glb: string; albedo: string; slope: string; satellite: string },
     options: {
       trailColorMode: TrailColorMode;
       terrainLayerMode: TerrainLayerMode;

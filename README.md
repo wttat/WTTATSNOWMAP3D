@@ -85,6 +85,8 @@ OpenSkiData 每日更新，同一天反复构建请复用现有缓存，不重�
 
 `build_resorts.py` 先在 `packages/data-pipeline/cache/staging/` 生成新文件，所有指定雪场都成功后才替换已发布文件并写入 `manifest.json`；任一雪场失败时已发布数据保持不变。`validate_bundle.py` 会核对 `manifest.json` 记录的大小和 sha256、`terrain.glb` 范围与 `resort.json` 是否一致，并拒绝多余文件或未登记的雪场目录。
 
+前端按 `manifest.json` 里的 sha256 给雪场文件加 `?v=` 版本号：重编后的文件会重新下载，离线时也只用同一次构建的整套文件，雪道和缆车不会对不上地形。文件内容与版本号不符时不会写入缓存。无需手动修改 `sw.js` 的缓存名。
+
 ## 数据署名与许可
 
 - 雪道、缆车与特色点位矢量：Data from OpenSkiData / OpenSkiMap.org, © OpenStreetMap contributors (ODbL), Skimap.org, Who's On First
