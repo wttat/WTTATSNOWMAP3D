@@ -9,16 +9,36 @@ on:
         default: ''
 
 permissions:
-  contents: write
-  pages: write
-  id-token: write
+  contents: read
+
+# One rebuild at a time: two runs would both commit generated assets and race to push to main.
+concurrency:
+  group: build-resorts
+  cancel-in-progress: false
 
 jobs:
   build-resorts:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    env:
+      # Passed through the environment, never spliced into the scripts, and checked before use.
+      RESORTS: ${{ inputs.resorts }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+
+      - name: Check requested resort slugs
+        run: |
+          set -f  # no globbing while splitting the list
+          for slug in $RESORTS; do
+            if [[ ! "$slug" =~ ^[a-z0-9-]+$ || ! -f "packages/data-pipeline/overrides/$slug.yaml" ]]; then
+              echo "::error::Unknown resort slug: $slug"
+              exit 1
+            fi
+          done
+          echo "Resorts: ${RESORTS:-all configured}"
 
       - name: Setup Python
         uses: actions/setup-python@v7
@@ -33,19 +53,14 @@ jobs:
 
       - name: Build 3D terrain GLB, textures, and resort.json
         run: |
-          if [ -n "${{ inputs.resorts }}" ]; then
-            python3 packages/data-pipeline/scripts/build_resorts.py ${{ inputs.resorts }}
-          else
-            python3 packages/data-pipeline/scripts/build_resorts.py
-          fi
+          set -f
+          # Unquoted on purpose: a checked, space-separated slug list (empty builds every resort).
+          python3 packages/data-pipeline/scripts/build_resorts.py $RESORTS
 
       - name: Bake source imagery as UTM-aligned textures
         run: |
-          if [ -n "${{ inputs.resorts }}" ]; then
-            python3 packages/data-pipeline/scripts/bake_satellite.py ${{ inputs.resorts }}
-          else
-            python3 packages/data-pipeline/scripts/bake_satellite.py
-          fi
+          set -f
+          python3 packages/data-pipeline/scripts/bake_satellite.py $RESORTS
 
       - name: Validate all generated resort bundles
         run: python3 packages/data-pipeline/scripts/validate_bundle.py

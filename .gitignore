@@ -11,3 +11,6 @@ Thumbs.db
 *.log
 .vscode/
 .idea/
+
+# TypeScript incremental build info (written by tsc -b on every build)
+*.tsbuildinfo
