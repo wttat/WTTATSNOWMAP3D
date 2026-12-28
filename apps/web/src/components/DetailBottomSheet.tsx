@@ -12,6 +12,7 @@ import {
   formatHourHHMM,
   formatRunSunExposure,
 } from '../engine/solar';
+import { getLiftStatusLabel } from '../liftStatus';
 import { getResortLocalTime } from '../resortTime';
 import { useSkiMapStore } from '../store/useSkiMapStore';
 import { LiftTypeIcon } from './LiftTypeIcon';
@@ -51,6 +52,7 @@ function SelectedDetailSheet({ selectedRunId }: { selectedRunId: string | null }
     officialSpecs !== undefined && officialSpecs.difficulty !== selectedRun?.difficulty;
   const selectedLift =
     resortData && selectedLiftId ? resortData.lifts.find((l) => l.id === selectedLiftId) ?? null : null;
+  const liftStatusLabel = selectedLift ? getLiftStatusLabel(selectedLift) : null;
   const selectedGlade =
     resortData && selectedGladeId && resortData.gladeZones
       ? resortData.gladeZones.find((g) => g.id === selectedGladeId) ?? null
@@ -327,9 +329,15 @@ function SelectedDetailSheet({ selectedRunId }: { selectedRunId: string | null }
                   </span>
                 )}
                 {selectedLift.isHeated && <span className="lit-badge">座椅加热</span>}
+                {liftStatusLabel && <span className="seg-badge is-idle">{liftStatusLabel}</span>}
               </div>
               <h2 className="sheet-title">{selectedLift.nameZh}</h2>
               {selectedLift.nameEn && <p className="sheet-subtitle">{selectedLift.nameEn}</p>}
+              {liftStatusLabel && (
+                <p className="run-metrics-note">
+                  OpenStreetMap 标注为{liftStatusLabel}，目前不能乘坐：不计入缆车数，也不算作雪道的可搭乘缆车。
+                </p>
+              )}
             </div>
             <button type="button" className="icon-close" onClick={clearSelection} aria-label="关闭详情">
               <X size={18} />
@@ -354,7 +362,11 @@ function SelectedDetailSheet({ selectedRunId }: { selectedRunId: string | null }
             <div className="metric-card">
               <span className="metric-label">支撑塔架</span>
               <strong className="metric-val">
-                {selectedLift.pylons.length > 0 ? `${selectedLift.pylons.length} 座` : '贴地魔毯'}
+                {liftStatusLabel
+                  ? '尚未建成'
+                  : selectedLift.pylons.length > 0
+                    ? `${selectedLift.pylons.length} 座`
+                    : '贴地魔毯'}
               </strong>
             </div>
           </div>

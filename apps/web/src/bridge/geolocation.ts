@@ -1,6 +1,7 @@
 import { getResortDisplayName, getRunDisplayNames } from '../displayNames';
 import { decimalYear, magneticDeclinationDeg } from '../engine/magneticDeclination';
 import { latLonToLocalScene, trueNorthGridBearingDeg } from '../engine/projection';
+import { isLiftOperating } from '../liftStatus';
 import type { GpsPositionState, ManifestResortEntry, ResortData, ResortId, SkiRun } from '../types/resort';
 import { findResortForPosition, MAX_RESORT_PICK_ACCURACY_M } from './nearbyResort';
 
@@ -66,6 +67,7 @@ export function matchTrailOrLift(
 
   let bestLift: { id: string; name: string; distM: number; y: number } | null = null;
   for (const lift of resort.lifts) {
+    if (!isLiftOperating(lift)) continue; // nobody rides a proposed or disused lift
     const pts = lift.cableUp;
     for (let i = 0; i < pts.length - 1; i++) {
       const a = pts[i];

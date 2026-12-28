@@ -201,6 +201,26 @@ def main() -> None:
                     errors.append(f"{slug}.{l['id']}: aerial lift missing pylons")
                 if len(l.get("cableUp", [])) < 2 or len(l.get("cableDown", [])) < 2:
                     errors.append(f"{slug}.{l['id']}: aerial lift missing dual cables")
+            if l.get("status") == "operating":
+                errors.append(f"{slug}.{l['id']}: operating lifts must omit status")
+            if "status" in l and l["servesRunIds"]:
+                errors.append(f"{slug}.{l['id']}: {l['status']} lift must not serve runs")
+
+        # Lifts that are not operating are drawn but cannot be ridden or counted.
+        idle = {l["id"] for l in lifts if "status" in l}
+        for item in runs + data.get("gladeZones", []):
+            for lid in sorted(idle.intersection(item.get("servedByLiftIds", []))):
+                errors.append(f"{slug}.{item['id']}: served by non-operating lift {lid}")
+        operating = [l for l in lifts if "status" not in l]
+        aerial = sum(1 for l in operating if l["type"] not in SURFACE_LIFT_TYPES)
+        summary = data["summary"]
+        if (summary["liftCount"], summary["aerialLiftCount"]) != (len(operating), aerial):
+            errors.append(
+                f"{slug}: summary counts {summary['liftCount']}/{summary['aerialLiftCount']} lifts, "
+                f"but {len(operating)}/{aerial} operate"
+            )
+        if (entry.get("liftCount"), entry.get("aerialLiftCount")) != (summary["liftCount"], summary["aerialLiftCount"]):
+            errors.append(f"{slug}: manifest lift counts differ from resort.json")
 
         status = "OK" if len(errors) == errors_before else "FAIL"
         print(

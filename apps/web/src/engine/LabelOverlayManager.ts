@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { getRunDisplayNames } from '../displayNames';
+import { getLiftStatusLabel } from '../liftStatus';
 import type { DifficultyFilter, ResortData } from '../types/resort';
 import { DIFFICULTY_META, getLiftMeta, matchesDifficultyFilter } from './colors';
 import type { SightBlocker } from './terrainDrape';
@@ -64,16 +65,23 @@ export class LabelOverlayManager {
       const anchorArr = lift.cableUp[midIdx] ?? lift.topStation.pos;
       const shortName = lift.nameZh.replace(/（.*）/, '');
       const liftMeta = getLiftMeta(lift.type);
-      const el = this.createPill(shortName, liftMeta.short, liftMeta.badgeBg, 'lift', () =>
-        this.onSelectLift(lift.id),
+      const statusLabel = getLiftStatusLabel(lift);
+      const el = this.createPill(
+        shortName,
+        statusLabel ?? liftMeta.short,
+        statusLabel ? '#94a3b8' : liftMeta.badgeBg,
+        'lift',
+        () => this.onSelectLift(lift.id),
         lift.type
       );
+      if (statusLabel) el.classList.add('is-idle');
       frag.appendChild(el);
       this.items.push({
         id: lift.id,
         kind: 'lift',
         anchor: new THREE.Vector3(anchorArr[0], anchorArr[1] + 34, anchorArr[2]),
-        basePriority: 220 + lift.metrics.length3dM / 100,
+        // Lifts nobody can ride yet yield to working lifts when labels compete for space.
+        basePriority: (statusLabel ? 120 : 220) + lift.metrics.length3dM / 100,
         minLength: lift.metrics.length3dM,
         isMagicCarpet: lift.type === 'magic_carpet',
         el,
@@ -82,7 +90,7 @@ export class LabelOverlayManager {
       });
 
       // Add intermediate mid-station 3D labels
-      if (lift.midStations && lift.midStations.length > 0) {
+      if (!statusLabel && lift.midStations && lift.midStations.length > 0) {
         lift.midStations.forEach((mid, idx) => {
           const midLabel = mid.name || `${shortName}中转站`;
           const elMid = this.createPill(midLabel, `${mid.elevM}m`, '#d97706', 'mid-station', () =>

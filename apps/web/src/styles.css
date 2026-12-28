@@ -192,6 +192,18 @@ body,
   color: #ddd6fe;
 }
 
+/* Proposed, under construction or disused lifts: dashed outline, muted */
+.map-label.lift.is-idle:not(.is-selected) {
+  background: rgba(51, 65, 85, 0.72);
+  border-style: dashed;
+  border-color: rgba(203, 213, 225, 0.85);
+  color: #e2e8f0;
+}
+
+.map-label.lift.is-idle:not(.is-selected) .label-sub {
+  color: #cbd5e1;
+}
+
 .map-label.is-selected {
   background: var(--accent);
   border-color: rgba(255, 255, 255, 0.9);
@@ -1034,6 +1046,11 @@ body,
   color: #854d0e;
   font-size: 11px;
   font-weight: 600;
+}
+
+.seg-badge.is-idle {
+  border: 1px dashed #94a3b8;
+  color: #475569;
 }
 
 .seg-badge {
@@ -2673,6 +2690,15 @@ body,
   color: #4f46e5;
 }
 
+.dir-tag.is-idle {
+  background: rgba(148, 163, 184, 0.2);
+  color: #475569;
+}
+
+.dir-item.is-idle .dir-lift-icon {
+  opacity: 0.5;
+}
+
 .dir-tag.is-mogul {
   background: rgba(245, 158, 11, 0.18);
   color: #b45309;
@@ -2698,6 +2724,11 @@ body,
 .legend-line.is-dashed {
   border-top-style: dashed;
   border-top-color: #4f46e5;
+}
+
+.legend-line.is-idle-lift {
+  border-top-style: dashed;
+  border-top-color: #94a3b8;
 }
 
 .legend-line.is-mogul {

@@ -1049,7 +1049,42 @@ def build_lift_3d(
     }
     if mid_stations:
         lift_obj["midStations"] = mid_stations
+    status = str(props.get("status") or "operating")
+    if status != "operating":
+        # OSM marks it proposed, under construction or out of use: drawn, but nobody can ride it.
+        lift_obj["status"] = status
     return lift_obj
+
+
+def lift_is_operating(lift: dict[str, Any]) -> bool:
+    return lift.get("status", "operating") == "operating"
+
+
+def link_lifts_to_runs(lifts: list[dict[str, Any]], runs: list[dict[str, Any]]) -> None:
+    """Fill servesRunIds / servedByLiftIds: a run is reachable from a lift whose top station is near
+    its start. Lifts that are not operating serve no runs."""
+    for lift in lifts:
+        if not lift_is_operating(lift):
+            continue
+        tx, _, tz = lift["topStation"]["pos"]
+        t_elev = lift["topStation"]["elevM"]
+        for run in runs:
+            first_pt = run["segments"][0]["points"][0]
+            rx, _, rz = first_pt[0], first_pt[1], first_pt[2]
+            r_elev = first_pt[3]
+            d_start = math.hypot(rx - tx, rz - tz)
+            # Reachable if run starts near lift top station and not significantly uphill of lift top
+            reachable = d_start <= 340.0 and (r_elev <= t_elev + 35.0)
+            if not reachable and d_start <= 520.0 and (r_elev <= t_elev + 15.0):
+                # Also check upper 25% of run passing near lift top
+                pts0 = run["segments"][0]["points"]
+                for pt in pts0[: max(2, len(pts0) // 4)]:
+                    if math.hypot(pt[0] - tx, pt[2] - tz) <= 220.0:
+                        reachable = True
+                        break
+            if reachable:
+                lift["servesRunIds"].append(run["id"])
+                run["servedByLiftIds"].append(lift["id"])
 
 
 # How OpenSkiData pieces sharing one run name become runs (see split_run_group).
@@ -1502,26 +1537,7 @@ def build_resort(slug: str, raw_bundle: dict[str, Any], *, out_dir: Path) -> dic
             lifts_out.append(built_lift)
 
     # Build lift <-> run reachability topology
-    for lift in lifts_out:
-        tx, _, tz = lift["topStation"]["pos"]
-        t_elev = lift["topStation"]["elevM"]
-        for run in runs_out:
-            first_pt = run["segments"][0]["points"][0]
-            rx, _, rz = first_pt[0], first_pt[1], first_pt[2]
-            r_elev = first_pt[3]
-            d_start = math.hypot(rx - tx, rz - tz)
-            # Reachable if run starts near lift top station and not significantly uphill of lift top
-            reachable = d_start <= 340.0 and (r_elev <= t_elev + 35.0)
-            if not reachable and d_start <= 520.0 and (r_elev <= t_elev + 15.0):
-                # Also check upper 25% of run passing near lift top
-                pts0 = run["segments"][0]["points"]
-                for pt in pts0[: max(2, len(pts0) // 4)]:
-                    if math.hypot(pt[0] - tx, pt[2] - tz) <= 220.0:
-                        reachable = True
-                        break
-            if reachable:
-                lift["servesRunIds"].append(run["id"])
-                run["servedByLiftIds"].append(lift["id"])
+    link_lifts_to_runs(lifts_out, runs_out)
 
     # Compute meaningful mountain stats & optimal default cameras
     run_elevs = [r["metrics"]["maxElevM"] for r in runs_out] + [r["metrics"]["minElevM"] for r in runs_out]
@@ -1596,8 +1612,11 @@ def build_resort(slug: str, raw_bundle: dict[str, Any], *, out_dir: Path) -> dic
         "summary": {
             "runCount": len(runs_out),
             "totalRunLengthKm": round(sum(r["metrics"]["length3dM"] for r in runs_out) / 1000.0, 1),
-            "liftCount": len(lifts_out),
-            "aerialLiftCount": sum(1 for l in lifts_out if l["type"] not in SURFACE_LIFT_TYPES),
+            # Counts cover lifts people can ride; proposed or disused ones are drawn but not counted.
+            "liftCount": sum(1 for l in lifts_out if lift_is_operating(l)),
+            "aerialLiftCount": sum(
+                1 for l in lifts_out if lift_is_operating(l) and l["type"] not in SURFACE_LIFT_TYPES
+            ),
             "nightSkiing": bool(overrides.get("nightSkiing", False)),
             "litRunCount": sum(1 for r in runs_out if r["isLit"]),
         },
@@ -1673,7 +1692,7 @@ def build_resort(slug: str, raw_bundle: dict[str, Any], *, out_dir: Path) -> dic
         # Match aerial lifts whose top station sits higher than glade upper entry and within 950m
         served_lifts: list[str] = []
         for lift in lifts_out:
-            if lift["type"] in SURFACE_LIFT_TYPES:
+            if lift["type"] in SURFACE_LIFT_TYPES or not lift_is_operating(lift):
                 continue
             ltx, _, ltz = lift["topStation"]["pos"]
             if lift["topStation"]["elevM"] >= e_max_gz - 35 and math.hypot(ltx - cx, ltz - cz) <= 1350.0:
@@ -1734,7 +1753,7 @@ def build_resort(slug: str, raw_bundle: dict[str, Any], *, out_dir: Path) -> dic
         "verticalDropM": max_run_e - min_run_e,
         "runCount": len(runs_out),
         "totalRunLengthKm": resort_json["summary"]["totalRunLengthKm"],
-        "liftCount": len(lifts_out),
+        "liftCount": resort_json["summary"]["liftCount"],
         "aerialLiftCount": resort_json["summary"]["aerialLiftCount"],
         "nightSkiing": resort_json["summary"]["nightSkiing"],
         # Read back from disk so the footprint is computed from exactly what validate_bundle.py sees

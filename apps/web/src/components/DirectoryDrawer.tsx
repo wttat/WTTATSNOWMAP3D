@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Moon, Search, X } from 'lucide-react';
 import { getResortDisplayName, getRunDisplayNames } from '../displayNames';
 import { DIFFICULTY_META, getLiftMeta, slopeDegToHex } from '../engine/colors';
+import { getLiftStatusLabel, isLiftOperating } from '../liftStatus';
 import { useSkiMapStore } from '../store/useSkiMapStore';
 import { LiftTypeIcon } from './LiftTypeIcon';
 
@@ -51,7 +52,9 @@ export function DirectoryDrawer() {
   const filteredLifts = useMemo(() => {
     if (!resortData) return [];
     const q = query.trim().toLowerCase();
-    return resortData.lifts.filter((l) => {
+    // Working lifts first; proposed or disused ones follow in their original order.
+    const ordered = [...resortData.lifts].sort((a, b) => Number(!isLiftOperating(a)) - Number(!isLiftOperating(b)));
+    return ordered.filter((l) => {
       if (!q) return true;
       const stationNames = [
         l.bottomStation.name ?? '',
@@ -97,7 +100,7 @@ export function DirectoryDrawer() {
               className={`sub-tab ${tab === 'lifts' ? 'is-active' : ''}`}
               onClick={() => setTab('lifts')}
             >
-              缆车/魔毯 ({resortData.lifts.length})
+              缆车/魔毯 ({resortData.summary.liftCount})
             </button>
           </div>
 
@@ -178,11 +181,12 @@ export function DirectoryDrawer() {
               })
             : filteredLifts.map((lift) => {
                 const meta = getLiftMeta(lift.type);
+                const statusLabel = getLiftStatusLabel(lift);
                 return (
                   <button
                     key={lift.id}
                     type="button"
-                    className="dir-item"
+                    className={`dir-item${statusLabel ? ' is-idle' : ''}`}
                     onClick={() => selectLift(lift.id)}
                   >
                     <span className="dir-lift-icon" style={{ backgroundColor: meta.badgeBg }}>
@@ -191,12 +195,14 @@ export function DirectoryDrawer() {
                     <div className="dir-main">
                       <div className="dir-name">
                         {lift.nameZh}
+                        {statusLabel && <span className="dir-tag is-idle">{statusLabel}</span>}
                         {lift.midStations && lift.midStations.length > 0 && (
                           <span className="dir-tag is-mid">含中站</span>
                         )}
                       </div>
                       <div className="dir-meta">
-                        {meta.label} · 爬升 +{lift.metrics.verticalRiseM}m · 可达 {lift.servesRunIds.length} 道
+                        {meta.label} · 爬升 +{lift.metrics.verticalRiseM}m ·{' '}
+                        {statusLabel ? '暂不能乘坐' : `可达 ${lift.servesRunIds.length} 道`}
                         {lift.bottomStation.name || lift.topStation.name
                           ? ` · ${lift.bottomStation.name ?? '底站'} → ${lift.topStation.name ?? '顶站'}`
                           : ''}

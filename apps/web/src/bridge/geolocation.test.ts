@@ -50,6 +50,16 @@ describe('trail-level GPS spatial matcher', () => {
     expect(m.name).toBe('一索');
   });
 
+  it('never reports riding a lift that is only proposed', () => {
+    const planned = {
+      ...mockResort,
+      lifts: mockResort.lifts.map((lift) => ({ ...lift, status: 'proposed' as const })),
+    } as ResortData;
+    const m = matchTrailOrLift(12, 50, planned, +4.2);
+    expect(m.kind).toBe('run');
+    expect(m.id).toBe('run-gold');
+  });
+
   it('reports nearby when 40-120m away and off_piste beyond 120m', () => {
     const near = matchTrailOrLift(80, 50, mockResort, 0);
     expect(near.kind).toBe('nearby');
