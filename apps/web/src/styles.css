@@ -69,6 +69,19 @@ body,
   background: #dbeafe;
 }
 
+/* iOS Home Screen app: with viewport-fit=cover and the black-translucent status bar, iOS can open the
+   app with a viewport shorter than the screen by the status bar height, anchored at the top, and paint
+   the leftover strip at the bottom in the html background (WebKit 301994, 313800). A 100dvh root
+   matches the short viewport, so it never grows. A page at least as tall as the screen gets the full
+   viewport, and the 100dvh shell below then reaches the bottom edge. The growth is capped at the top
+   inset: with an opaque status bar the inset is 0, but 100lvh still reports the whole screen (WebKit
+   316008), and the page would scroll. Browser tabs never match this query. */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  html {
+    min-height: min(100lvh, calc(100% + env(safe-area-inset-top, 0px)));
+  }
+}
+
 .app-shell {
   position: relative;
   width: 100%;
